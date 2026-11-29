@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { fetchWorkshopModDetails } from "../steamcmd/workshop-api.js";
-import { scanModsForConfig } from "../mods/mod-config-sync.js";
+import { autoCopyDownloadedWorkshopBikeys, scanModsForConfig } from "../mods/mod-config-sync.js";
 import { collectModPaths } from "../mods/paths.js";
+import { invalidateModScanCache } from "../mods/scan-cache.js";
 import { isInQuietHours } from "./quiet-hours.js";
 import { startServer, stopServer } from "./server-lifecycle.js";
 
@@ -53,7 +54,7 @@ export async function runScheduledModUpdate(
   let localMods: { modId: number; path?: string; updatedAt?: string }[] = [];
   try {
     if (collectModPaths(app, config).length) {
-      const scanned = scanModsForConfig(app, config, { skipSize: true });
+      const scanned = scanModsForConfig(app, config, { skipSize: true, skipBikey: true });
       localMods = scanned
         .filter((m) => m.workshopId > 0)
         .map((m) => ({
@@ -127,6 +128,17 @@ export async function runScheduledModUpdate(
     await app.steamCmd.downloadWorkshopMods(outdatedIds, (line) => {
       app.log.info({ steamcmd: line.slice(0, 200) }, "mod-update-cron");
     });
+    invalidateModScanCache();
+    for (const targetUuid of new Set([uuid, ...previouslyRunning])) {
+      try {
+        autoCopyDownloadedWorkshopBikeys(app, targetUuid, outdatedIds);
+      } catch (bikeyErr) {
+        app.log.warn(
+          { uuid: targetUuid, error: bikeyErr instanceof Error ? bikeyErr.message : String(bikeyErr) },
+          "mod-update-cron 自动复制 Bikey 失败",
+        );
+      }
+    }
 
     for (const runningUuid of previouslyRunning) {
       const startResult = await startServer(app, runningUuid);

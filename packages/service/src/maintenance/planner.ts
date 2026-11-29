@@ -38,12 +38,13 @@ export class MaintenancePlanner {
   private closed = false;
 
   constructor(private app: FastifyInstance, dependencies: Partial<PlannerDependencies> = {}) {
-    this.deps = { now: Date.now, scan: (config) => scanModsForConfig(app, config, { skipSize: true }),
+    this.deps = { now: Date.now, scan: (config) => scanModsForConfig(app, config, { skipSize: true, skipBikey: true }),
       runtime: () => collectMaintenanceRuntime(app), online: countOnlinePlayers, remote: fetchWorkshopVersions, ...dependencies };
   }
-  private candidates(): { items: Candidate[]; issues: MaintenanceScopeIssue[] } {
+  private candidates(onlyUuid?: string): { items: Candidate[]; issues: MaintenanceScopeIssue[] } {
     const items = new Map<string, Candidate>(); const issues: MaintenanceScopeIssue[] = [];
-    for (const { uuid } of this.app.configStore.listServers()) {
+    const uuids = onlyUuid ? [onlyUuid] : this.app.configStore.listServers().map((server) => server.uuid);
+    for (const uuid of uuids) {
       const config = this.app.configStore.load(uuid); if (!config) continue;
       try {
         for (const mod of this.deps.scan(config)) {
@@ -100,8 +101,10 @@ export class MaintenancePlanner {
     return requestedUuid ? saved.filter((item) => item.configuredUuids.includes(requestedUuid)) : saved;
   }
   list(uuid: string): MaintenanceDiscovery[] {
-    const current = new Set(this.candidates().items.filter((item) => item.configuredUuids.includes(uuid)).map((item) => item.key));
-    return this.app.operations.discoveries().filter((item) => current.has(item.key));
+    const discoveries = this.app.operations.discoveries();
+    if (!discoveries.length) return [];
+    const current = new Set(this.candidates(uuid).items.map((item) => item.key));
+    return discoveries.filter((item) => current.has(item.key));
   }
   sample(): Promise<CollectedMaintenanceRuntime> {
     if (this.closed) return Promise.reject(new Error("维护预览服务已关闭"));

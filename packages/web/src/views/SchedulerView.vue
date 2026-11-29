@@ -32,6 +32,25 @@ let migrationScope = { uuid: "", connection: "" };
 let trackDirty = false;
 let loadGeneration = 0;
 
+const RESTART_PRESETS = [
+  { label: "关闭", value: "" },
+  { label: "每天 04:00", value: "0 4 * * *" },
+  { label: "每天 06:00", value: "0 6 * * *" },
+  { label: "每 6 小时", value: "0 */6 * * *" },
+  { label: "每 12 小时", value: "0 */12 * * *" },
+];
+const MONITORING_PRESETS = [
+  { label: "关闭", value: "" },
+  { label: "每 1 分钟", value: "*/1 * * * *" },
+  { label: "每 5 分钟", value: "*/5 * * * *" },
+  { label: "每 15 分钟", value: "*/15 * * * *" },
+];
+const ROW_CRON_PRESETS = [
+  { label: "每天 04:00", value: "0 4 * * *" },
+  { label: "每 6 小时", value: "0 */6 * * *" },
+  { label: "每 30 分钟", value: "*/30 * * * *" },
+];
+
 const TEMPLATE_LABELS: Record<MaintenancePolicy["template"], string> = {
   check_only: "仅检查：不停止、不下载",
   maintenance_window: "固定维护窗口：连续无人 10 分钟",
@@ -45,6 +64,7 @@ function defaultPolicy(): MaintenancePolicy {
 }
 const maintenance = ref<MaintenancePolicy>(defaultPolicy());
 const legacyUpdates = computed(() => cronRows.value.filter((job) => job.actionText === "update_mods" && job.enabled));
+const hasAnyUpdateRow = computed(() => cronRows.value.some((job) => job.actionText === "update_mods"));
 /**
  * 旧版本（升级前）任务的动作可能只有 action 数字或中文文案；按后端
  * resolveCronAction 的同一规则归一化，展示与调度语义才一致。
@@ -181,7 +201,10 @@ const ACTION_OPTIONS = [
 ];
 
 function scheduler(): Record<string, unknown> {
-  return (cfg.value.scheduler ?? {}) as Record<string, unknown>;
+  if (!cfg.value.scheduler || typeof cfg.value.scheduler !== "object") {
+    cfg.value.scheduler = {};
+  }
+  return cfg.value.scheduler as Record<string, unknown>;
 }
 
 async function load() {
@@ -368,9 +391,7 @@ onMounted(() => {
   <ConsolePageLayout v-loading="loading" :padded="false">
     <template #toolbar>
       <el-button size="small" type="primary" :loading="syncing" @click="syncCron">保存并同步到调度器</el-button>
-      <el-button size="small" @click="addCronRow">添加任务</el-button>
-      <el-button size="small" :disabled="!selectedRows.length" @click="removeSelected(selectedRows)">删除选中</el-button>
-      <span class="hint-inline">保存即写入配置并同步调度器，顶栏「保存」与本按钮等效</span>
+      <span class="hint-inline">修改后点此保存并立即生效（与顶栏「保存」等效）</span>
     </template>
     <SettingsViewLayout kicker="DEPLOY / 02 · CRON" title="定时任务与维护">
       <el-alert
@@ -382,9 +403,137 @@ onMounted(() => {
         :description="`${repairNotes.join('；')}。保存后将写入新格式；若旧策略另有约定，请先核对再保存。`"
         @close="repairNotes = []"
       />
+
+      <ArkTechPanel title="内置计划" code="CRON-01">
+        <p class="section-intro">最常用的基础定时计划，可直接点选预设或手动输入 5 段 Cron（分 时 日 月 周），留空即关闭。</p>
+        <div class="form-row">
+          <label>重启计划</label>
+          <div class="cron-field">
+            <el-input v-model="scheduler().restartCron" size="small" placeholder="留空表示关闭，如 0 4 * * *" clearable />
+            <div class="preset-chips">
+              <el-button
+                v-for="preset in RESTART_PRESETS"
+                :key="preset.label"
+                size="small"
+                text
+                bg
+                :type="String(scheduler().restartCron ?? '').trim() === preset.value ? 'primary' : 'default'"
+                @click="scheduler().restartCron = preset.value"
+              >
+                {{ preset.label }}
+              </el-button>
+            </div>
+            <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(String(scheduler().restartCron ?? '')).valid }">{{ cronStatus(String(scheduler().restartCron ?? '')).text }}</p>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>监控采集</label>
+          <div class="cron-field">
+            <el-input v-model="scheduler().monitoringCron" size="small" placeholder="留空表示关闭，如 */5 * * * *" clearable />
+            <div class="preset-chips">
+              <el-button
+                v-for="preset in MONITORING_PRESETS"
+                :key="preset.label"
+                size="small"
+                text
+                bg
+                :type="String(scheduler().monitoringCron ?? '').trim() === preset.value ? 'primary' : 'default'"
+                @click="scheduler().monitoringCron = preset.value"
+              >
+                {{ preset.label }}
+              </el-button>
+            </div>
+            <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(String(scheduler().monitoringCron ?? '')).valid }">{{ cronStatus(String(scheduler().monitoringCron ?? '')).text }}</p>
+          </div>
+        </div>
+      </ArkTechPanel>
+
+      <ArkTechPanel title="自定义 Cron 任务" code="CRON-02">
+        <div class="table-actions">
+          <el-button size="small" type="primary" plain @click="addCronRow">添加任务</el-button>
+          <el-button size="small" :disabled="!selectedRows.length" @click="removeSelected(selectedRows)">删除选中</el-button>
+          <span class="hint-inline">适合添加额外的定时重启、定时启停或崩溃检测任务</span>
+        </div>
+        <el-table
+          :data="cronRows"
+          stripe
+          size="small"
+          empty-text="暂无自定义任务，点击上方「添加任务」创建"
+          @selection-change="(rows: CronJobEntry[]) => { selectedRows = rows; }"
+        >
+          <el-table-column type="selection" width="40" />
+          <el-table-column label="任务 ID" width="140">
+            <template #default="{ row }">
+              <el-input v-model="row.taskId" size="small" />
+              <p v-if="isNewTaskId(row.taskId)" class="task-id-hint">保存后按新任务创建</p>
+            </template>
+          </el-table-column>
+          <el-table-column label="Cron" min-width="210">
+            <template #default="{ row }">
+              <el-input v-model="row.cron" size="small" :class="{ 'cron-invalid': !cronStatus(row.cron).valid }" />
+              <div class="preset-chips preset-chips--tight">
+                <el-button
+                  v-for="preset in ROW_CRON_PRESETS"
+                  :key="preset.label"
+                  size="small"
+                  link
+                  @click="row.cron = preset.value"
+                >
+                  {{ preset.label }}
+                </el-button>
+              </div>
+              <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(row.cron).valid }">{{ cronStatus(row.cron).text }}</p>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="145">
+            <template #default="{ row }">
+              <el-select v-model="row.actionText" size="small">
+                <el-option v-for="opt in ACTION_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="hasAnyUpdateRow" label="禁更起" width="90">
+            <template #default="{ row }">
+              <el-input
+                v-if="row.actionText === 'update_mods'"
+                v-model="row.quietHoursStart"
+                size="small"
+                placeholder="18:00"
+              />
+              <span v-else class="cell-na">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="hasAnyUpdateRow" label="禁更止" width="90">
+            <template #default="{ row }">
+              <el-input
+                v-if="row.actionText === 'update_mods'"
+                v-model="row.quietHoursEnd"
+                size="small"
+                placeholder="22:00"
+              />
+              <span v-else class="cell-na">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="备注" min-width="110">
+            <template #default="{ row }">
+              <el-input v-model="row.remark" size="small" placeholder="可选说明" />
+            </template>
+          </el-table-column>
+          <el-table-column label="启用" width="60">
+            <template #default="{ row }">
+              <el-checkbox v-model="row.enabled" size="small" />
+            </template>
+          </el-table-column>
+        </el-table>
+        <p class="hint">
+          Cron 格式：分 时 日 月 周。「下次运行」按本机时区预览，实际执行以开服机时区为准；修改后请点击顶栏「保存并同步到调度器」。
+        </p>
+      </ArkTechPanel>
+
       <div ref="policyAnchor" :class="{ 'policy-flash': policyFlash }">
         <MaintenancePolicyEditor v-model="maintenance" />
       </div>
+
       <ArkTechPanel v-if="legacyUpdates.length || migrationPending" title="旧更新计划迁移" code="OPS-MIGRATE">
         <el-alert
           v-if="migrationPending"
@@ -399,89 +548,8 @@ onMounted(() => {
           <el-button @click="migrateLegacy">预览旧更新 Cron 迁移</el-button>
         </template>
       </ArkTechPanel>
-      <MaintenancePreviewPanel :connection-id="connectionId" :server-uuid="serverUuid" />
-      <ArkTechPanel title="内置计划" code="CRON-01">
-        <div class="form-row">
-          <label>重启计划</label>
-          <div class="cron-field">
-            <el-input v-model="scheduler().restartCron" size="small" placeholder="0 4 * * *" />
-            <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(String(scheduler().restartCron ?? '')).valid }">{{ cronStatus(String(scheduler().restartCron ?? '')).text }}</p>
-          </div>
-        </div>
-        <div class="form-row">
-          <label>监控采集</label>
-          <div class="cron-field">
-            <el-input v-model="scheduler().monitoringCron" size="small" placeholder="*/5 * * * *" />
-            <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(String(scheduler().monitoringCron ?? '')).valid }">{{ cronStatus(String(scheduler().monitoringCron ?? '')).text }}</p>
-          </div>
-        </div>
-      </ArkTechPanel>
 
-      <ArkTechPanel title="自定义 Cron 任务" code="CRON-02">
-        <el-table
-          :data="cronRows"
-          stripe
-          size="small"
-          @selection-change="(rows: CronJobEntry[]) => { selectedRows = rows; }"
-        >
-          <el-table-column type="selection" width="40" />
-          <el-table-column label="任务 ID" width="140">
-            <template #default="{ row }">
-              <el-input v-model="row.taskId" size="small" />
-              <p v-if="isNewTaskId(row.taskId)" class="task-id-hint">保存后按新任务创建</p>
-            </template>
-          </el-table-column>
-          <el-table-column label="Cron" min-width="170">
-            <template #default="{ row }">
-              <el-input v-model="row.cron" size="small" :class="{ 'cron-invalid': !cronStatus(row.cron).valid }" />
-              <p class="field-hint" :class="{ 'field-hint--error': !cronStatus(row.cron).valid }">{{ cronStatus(row.cron).text }}</p>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="140">
-            <template #default="{ row }">
-              <el-select v-model="row.actionText" size="small">
-                <el-option v-for="opt in ACTION_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </el-select>
-            </template>
-          </el-table-column>
-          <el-table-column label="禁更起" width="90">
-            <template #default="{ row }">
-              <el-input
-                v-model="row.quietHoursStart"
-                size="small"
-                placeholder="18:00"
-                :disabled="row.actionText !== 'update_mods'"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="禁更止" width="90">
-            <template #default="{ row }">
-              <el-input
-                v-model="row.quietHoursEnd"
-                size="small"
-                placeholder="22:00"
-                :disabled="row.actionText !== 'update_mods'"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="备注" min-width="100">
-            <template #default="{ row }">
-              <el-input v-model="row.remark" size="small" />
-            </template>
-          </el-table-column>
-          <el-table-column label="启用" width="70">
-            <template #default="{ row }">
-              <el-checkbox v-model="row.enabled" size="small" />
-            </template>
-          </el-table-column>
-        </el-table>
-        <p class="hint">
-          Cron：分 时 日 月 周，保存前会校验。「检查/更新模组」仅针对本服已启用模组；有更新且不在禁更窗时会先停止全部服务器再下载并重启先前在跑的服。
-        </p>
-        <p class="hint">
-          任务 ID 是调度器标识：保存后改名等同删除旧任务并新建；「下次运行」按本机时区预览，实际执行以开服机时区为准。
-        </p>
-      </ArkTechPanel>
+      <MaintenancePreviewPanel :connection-id="connectionId" :server-uuid="serverUuid" />
     </SettingsViewLayout>
 
     <el-dialog v-model="migrationOpen" title="旧更新 Cron 迁移预览" width="680px">
@@ -502,9 +570,14 @@ onMounted(() => {
 
 <style scoped>
 .hint-inline { font-size: 11px; color: var(--el-text-color-secondary); margin-left: 8px; }
-.form-row { display: flex; align-items: flex-start; gap: 12px; margin: 8px 0; }
-.form-row label { width: 120px; flex-shrink: 0; font-size: 12px; line-height: 24px; }
+.section-intro { font-size: 12px; color: var(--el-text-color-secondary); margin: 0 0 10px; line-height: 1.6; }
+.table-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.form-row { display: flex; align-items: flex-start; gap: 12px; margin: 10px 0; }
+.form-row label { width: 100px; flex-shrink: 0; font-size: 12px; line-height: 24px; }
 .form-row .cron-field { flex: 1; max-width: 560px; }
+.preset-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.preset-chips--tight { gap: 8px; margin-top: 2px; }
+.cell-na { color: var(--el-text-color-placeholder); font-size: 12px; }
 .hint { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 8px; line-height: 1.7; }
 .field-hint { font-size: 11px; line-height: 1.4; margin: 4px 0 0; color: var(--el-text-color-secondary); }
 .field-hint--error { color: var(--el-color-danger); }

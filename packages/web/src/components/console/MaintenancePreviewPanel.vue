@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, watch, onUnmounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { createClient, type MaintenanceDiscovery, type MaintenancePreview, type MaintenanceResult } from "@a3st/api-client";
 import { useConnectionsStore } from "@/stores/connections";
@@ -132,17 +132,36 @@ watch(() => [props.connectionId, props.serverUuid], () => {
   if (poll) { clearTimeout(poll); poll = null; }
   void check(false);
 }, { immediate: true });
+
+onUnmounted(() => {
+  generation++;
+  if (poll) { clearTimeout(poll); poll = null; }
+});
 </script>
 
 <template>
   <ArkTechPanel title="共享模组维护预览" code="OPS-PREVIEW">
-    <p class="hint">每 10 分钟合并查询 Workshop ID；同 ID 的不同物理副本分别判断。未知版本不视为最新，检查和预览不会登录 Steam、停服或下载。</p>
+    <div class="steps-guide">
+      <span class="step-pill" :class="{ 'step-pill--active': !mods.length }">1. 检查更新</span>
+      <span class="step-arrow">→</span>
+      <span class="step-pill" :class="{ 'step-pill--active': mods.length && !preview }">2. 勾选目录并预览影响</span>
+      <span class="step-arrow">→</span>
+      <span class="step-pill" :class="{ 'step-pill--active': Boolean(preview) }">3. 确认执行维护</span>
+    </div>
+    <p class="hint">检查与预览不会登录 Steam、停服或下载，仅用于核对待更新模组与受影响实例。</p>
     <div class="toolbar">
       <el-button :loading="busy" @click="check(true)">检查维护更新</el-button>
       <el-button :disabled="busy || !selected.length" @click="showPreview">预览选中 {{ selected.length }} 个物理目录</el-button>
     </div>
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
-    <el-table :data="mods" row-key="key" size="small" max-height="340" @selection-change="(rows: MaintenanceDiscovery[]) => { selected = rows; preview = null; }">
+    <el-table
+      v-if="mods.length"
+      :data="mods"
+      row-key="key"
+      size="small"
+      max-height="340"
+      @selection-change="(rows: MaintenanceDiscovery[]) => { selected = rows; preview = null; }"
+    >
       <el-table-column type="selection" width="42" />
       <el-table-column label="模组 / ID" min-width="180"><template #default="{ row }">{{ row.title }}<br>{{ row.modId }}</template></el-table-column>
       <el-table-column label="状态" width="110"><template #default="{ row }">{{ labels[row.status as keyof typeof labels] }}</template></el-table-column>
@@ -151,6 +170,7 @@ watch(() => [props.connectionId, props.serverUuid], () => {
       <el-table-column prop="physicalPath" label="物理目录" min-width="230" show-overflow-tooltip />
       <el-table-column label="最后查询" min-width="170"><template #default="{ row }">{{ date(row.checkedAt) }}</template></el-table-column>
     </el-table>
+    <p v-else-if="!busy && !error" class="empty-hint">暂无缓存的维护检查记录。点击「检查维护更新」查询本服已启用 Workshop 模组的远程版本。</p>
     <template v-if="preview">
       <el-alert :type="preview.canExecute ? 'success' : 'warning'" :closable="false" :title="preview.canExecute ? '当前可执行，执行前仍须复核' : '需要等待或人工处理，保持旧版本及运行状态'" />
       <p class="hint">{{ preview.warning }} 本次：{{ preview.mods.length }} 个物理目录，{{ preview.impact.serverUuids.length }} 个关联实例，HC 关联 {{ preview.impact.headlessUuids.length }} 个。</p>
@@ -162,7 +182,11 @@ watch(() => [props.connectionId, props.serverUuid], () => {
         <el-table-column label="维护许可 / 等待原因" min-width="260"><template #default="{ row }">{{ row.eligibility.reason }}</template></el-table-column>
       </el-table>
       <p v-if="preview.commonTime" class="hint">共同时间许可：{{ preview.commonTime.at ? date(preview.commonTime.at) : '未来 14 天无共同机会' }}；不预测届时玩家人数。</p>
-      <p class="hint">连续无人 {{ preview.thresholds.idleSeconds / 60 }} 分钟；采样 {{ preview.thresholds.sampleSeconds }} 秒；在线证据 {{ preview.thresholds.onlineFreshSeconds }} 秒过期；延期 {{ preview.thresholds.maxWaitHours }} 小时后等待授权窗口。查询失败绝不按 0 人处理。</p>
+      <el-collapse class="threshold-collapse">
+        <el-collapse-item title="详细判定阈值" name="thresholds">
+          <p class="hint">连续无人 {{ preview.thresholds.idleSeconds / 60 }} 分钟；采样 {{ preview.thresholds.sampleSeconds }} 秒；在线证据 {{ preview.thresholds.onlineFreshSeconds }} 秒过期；延期 {{ preview.thresholds.maxWaitHours }} 小时后等待授权窗口。查询失败绝不按 0 人处理。</p>
+        </el-collapse-item>
+      </el-collapse>
       <div class="toolbar">
         <el-button type="primary" :disabled="busy || !preview.canExecute" @click="run">执行维护（停止受影响实例）</el-button>
         <span class="hint">执行会重新校验策略、在线状态、会话与范围。</span>
@@ -184,7 +208,14 @@ watch(() => [props.connectionId, props.serverUuid], () => {
 </template>
 
 <style scoped>
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.steps-guide { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.step-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--el-fill-color-light); color: var(--el-text-color-secondary); }
+.step-pill--active { background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: 600; }
+.step-arrow { font-size: 11px; color: var(--el-text-color-placeholder); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
 .hint, li { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.7; }
+.empty-hint { font-size: 12px; color: var(--el-text-color-secondary); padding: 12px 0 4px; margin: 0; }
 .el-alert { margin: 10px 0; }
+.threshold-collapse { margin-top: 8px; border: none; }
+.threshold-collapse :deep(.el-collapse-item__header), .threshold-collapse :deep(.el-collapse-item__wrap) { background: transparent; }
 </style>

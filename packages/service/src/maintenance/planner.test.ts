@@ -114,4 +114,25 @@ describe("维护发现与预览", () => {
     expect(app.operations.discoveries()).toHaveLength(1);
     await expect(planner.checkUpdates("s1")).rejects.toThrow("关闭");
   });
+  it("list() 在无缓存发现时不触发磁盘扫描，有发现时仅扫描目标实例", async () => {
+    const shared = library("library", 1700000000);
+    add("s1", shared);
+    add("s2", shared);
+    const scanSpy = vi.fn((c: ServerConfigPackage) => scans.get(path.basename(c.server!.serverDir!)) ?? []);
+    const localPlanner = new MaintenancePlanner(app, { now: () => now, scan: scanSpy, runtime: async () => runtime, remote, online });
+    try {
+      expect(localPlanner.list("s1")).toEqual([]);
+      expect(scanSpy).not.toHaveBeenCalled();
+
+      await localPlanner.checkUpdates("s1");
+      scanSpy.mockClear();
+
+      const listed = localPlanner.list("s1");
+      expect(listed).toHaveLength(1);
+      expect(scanSpy).toHaveBeenCalledTimes(1);
+      expect(path.basename(scanSpy.mock.calls[0][0].server!.serverDir!)).toBe("s1");
+    } finally {
+      await localPlanner.close();
+    }
+  });
 });

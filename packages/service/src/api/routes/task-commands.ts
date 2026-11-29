@@ -5,7 +5,11 @@ import { writeAll } from "../../config/game-config-writer.js";
 import { promoteMissionToFront } from "../../missions/scanner.js";
 import { disableModsByScope, type ModDisableScope } from "../../mods/enabler.js";
 import { applyEnableList, normalizeModImportMode, shouldDownloadForMode } from "../../mods/import-modes.js";
-import { scanModsForConfig, syncRoleEntriesFromIds } from "../../mods/mod-config-sync.js";
+import {
+  autoCopyDownloadedWorkshopBikeys,
+  scanModsForConfig,
+  syncRoleEntriesFromIds,
+} from "../../mods/mod-config-sync.js";
 import { collectModPaths } from "../../mods/paths.js";
 import { invalidateModScanCache } from "../../mods/scan-cache.js";
 import { deployMonitoringIfEnabled } from "../../monitoring/deployment.js";
@@ -666,7 +670,18 @@ async function runSteamCmdModDownload(
       if (!app.steamCmd.hasCredentials) throw new Error("请先配置 SteamCMD 账号（SteamCMD 页 → Steam 账号 → 保存凭据）");
       await app.steamCmd.downloadWorkshopMods(modIds);
     });
-    return ok(`SteamCMD 已完成下载 ${modIds.length} 个模组；这不代表服务器健康验收完成`);
+    invalidateModScanCache();
+    let bikeyNote = "";
+    try {
+      const bikey = autoCopyDownloadedWorkshopBikeys(app, uuid, modIds);
+      if (bikey) {
+        if (bikey.copied > 0) bikeyNote += `，已自动复制 ${bikey.copied} 个 Bikey 到服务器 Keys 目录`;
+        if (bikey.failed > 0) bikeyNote += `（${bikey.failed} 个 Bikey 自动复制失败：${bikey.errors.join("；")}）`;
+      }
+    } catch (bikeyErr) {
+      bikeyNote += `（自动复制 Bikey 失败：${bikeyErr instanceof Error ? bikeyErr.message : String(bikeyErr)}）`;
+    }
+    return ok(`SteamCMD 已完成下载 ${modIds.length} 个模组${bikeyNote}；这不代表服务器健康验收完成`);
   } catch (e: unknown) {
     return fail(e instanceof Error ? e.message : "模组下载失败");
   }

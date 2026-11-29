@@ -365,7 +365,7 @@ const {
 
         <div class="mods-options">
           <el-checkbox v-model="autoCopyBikey" @change="saveAutoCopyBikey">
-            扫描后自动部署适用模组的公钥到服务器 Keys 目录
+            扫描或下载工坊模组后自动部署适用模组的公钥到服务器 Keys 目录
           </el-checkbox>
           <p class="mods-hint">公钥表示服务器信任的签名来源；多余公钥可能扩大信任范围。部署公钥不能补签 PBO，也不会关闭服务器签名校验。</p>
           <div class="mods-dlc-row">

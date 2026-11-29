@@ -26,6 +26,8 @@ export interface ModScannerOptions {
   enabledLocalPaths?: string[];
   serverDir?: string;
   skipSize?: boolean;
+  /** 仅需目录与 Workshop ID 时跳过签名/Bikey 文件读取，避免阻塞事件循环。 */
+  skipBikey?: boolean;
   /** 列表默认 shallow；复制公钥/全量刷新用 full。 */
   bikeyMode?: BikeyInspectMode;
 }
@@ -208,9 +210,11 @@ export class ModScanner {
     }
     const enabled = isClientMod || isServerMod || isHcMod;
 
-    const bikeyInspection = inspectMod(modPath, dirName, options.serverDir, {
-      mode: options.bikeyMode ?? "shallow",
-    });
+    const bikeyInspection = options.skipBikey
+      ? null
+      : inspectMod(modPath, dirName, options.serverDir, {
+          mode: options.bikeyMode ?? "shallow",
+        });
     const updated = this.readUpdatedTime(modPath, parsed.timeStamp);
 
     return {
@@ -224,10 +228,10 @@ export class ModScanner {
       isHcMod,
       isLocalMod,
       inputLocalMod,
-      bikeyPresent: isModBikeyValidationPassed(bikeyInspection.status),
-      bikeyStatus: bikeyInspection.status,
-      bikeyLabel: bikeyInspection.label,
-      signatureEvidence: bikeyInspection.evidence,
+      bikeyPresent: bikeyInspection ? isModBikeyValidationPassed(bikeyInspection.status) : false,
+      bikeyStatus: bikeyInspection ? bikeyInspection.status : "unknown",
+      bikeyLabel: bikeyInspection ? bikeyInspection.label : "未检查",
+      signatureEvidence: bikeyInspection?.evidence,
       sizeBytes: options.skipSize ? undefined : this.calculateSize(modPath),
       updatedAt: updated.updatedAt,
       updatedTime: updated.updatedTime,
