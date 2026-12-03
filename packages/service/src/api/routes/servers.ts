@@ -14,7 +14,8 @@ import {
   getCachedOnlineCount,
 } from "../../rcon/helpers.js";
 import { dropRconSession } from "../../rcon/session.js";
-import { clearCronJobsForServer } from "../../scheduling/cron-sync.js";
+import { clearCronJobsForServer, syncCronJobsForServer } from "../../scheduling/cron-sync.js";
+import { DEFAULT_SCHEDULER_CONFIG } from "../../scheduling/cron.js";
 import { stopServer } from "../../scheduling/server-lifecycle.js";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
@@ -112,6 +113,7 @@ export function registerServersRoutes(app: FastifyInstance): void {
         }
         maybeAutoSnapshot(app, uuid, "save");
         app.configStore.save(uuid, sanitized);
+        syncCronJobsForServer(app, uuid, sanitized);
         return envelope(
           true,
           { message: `配置已保存并写入。${writeResult.message}` },
@@ -122,6 +124,7 @@ export function registerServersRoutes(app: FastifyInstance): void {
 
       maybeAutoSnapshot(app, uuid, "save");
       app.configStore.save(uuid, sanitized);
+      syncCronJobsForServer(app, uuid, sanitized);
       return envelope(true, { message: "配置已保存" }, null, uuid);
     } catch (err) {
       req.log.error({ err, uuid }, "保存配置失败");
@@ -177,6 +180,9 @@ export function registerServersRoutes(app: FastifyInstance): void {
       }
       maybeAutoSnapshot(app, uuid, "save");
       app.configStore.save(uuid, sanitized);
+      if (patch.scheduler !== undefined) {
+        syncCronJobsForServer(app, uuid, sanitized);
+      }
       return envelope(
         true,
         { message: `配置已更新。${writeResult.message}` },
@@ -187,6 +193,9 @@ export function registerServersRoutes(app: FastifyInstance): void {
 
     maybeAutoSnapshot(app, uuid, "save");
     app.configStore.save(uuid, sanitized);
+    if (patch.scheduler !== undefined) {
+      syncCronJobsForServer(app, uuid, sanitized);
+    }
     return envelope(true, { message: "配置已更新" }, null, uuid);
   });
 
@@ -214,8 +223,12 @@ export function registerServersRoutes(app: FastifyInstance): void {
         serverDir,
         executable: defaultServerExecutable(),
       },
+      scheduler: {
+        ...DEFAULT_SCHEDULER_CONFIG,
+      },
     };
     app.configStore.save(uuid, initialConfig, configName);
+    syncCronJobsForServer(app, uuid, initialConfig);
     reply.status(201);
     return envelope(true, { uuid }, null, uuid);
   });
@@ -244,6 +257,7 @@ export function registerServersRoutes(app: FastifyInstance): void {
       };
     }
     app.configStore.save(newUuid, cloned, cloned.server?.configName);
+    syncCronJobsForServer(app, newUuid, cloned);
     reply.status(201);
     return envelope(true, { uuid: newUuid }, null, uuid);
   });

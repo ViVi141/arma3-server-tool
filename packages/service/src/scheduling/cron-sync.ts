@@ -27,33 +27,54 @@ export function syncCronJobsForServer(
   const skipped: string[] = [];
   const schedulerCfg = cfg.scheduler ?? {};
 
-  if (schedulerCfg.restartCron) {
+  const restartCron = schedulerCfg.restartCron?.trim() ?? "";
+  if (restartCron) {
     const ok = app.scheduler.add({
       name: `${uuid}-restart`,
-      schedule: schedulerCfg.restartCron,
+      schedule: restartCron,
       handler: async () => {
-        await executeCronAction(app, uuid, "restart");
+        const latest = app.configStore.load(uuid);
+        if (!latest) {
+          return { success: false, message: "未找到服务器配置" };
+        }
+        const state = await app.processManager.getState(uuid, latest);
+        if (!state.isRunning) {
+          const message = "服务器当前未运行，跳过定时重启";
+          app.log.info({ uuid, schedule: restartCron }, message);
+          return { success: true, message };
+        }
+        const result = await executeCronAction(app, uuid, "restart");
+        if (!result.success) {
+          app.log.warn({ uuid, schedule: restartCron, message: result.message }, "scheduled restart failed");
+        } else {
+          app.log.info({ uuid, schedule: restartCron, message: result.message }, "scheduled restart ok");
+        }
+        return result;
+      },
+      onError: (error) => {
+        app.log.error({ uuid, schedule: restartCron, err: error }, "scheduled restart threw an error");
       },
     });
     if (ok) {
       count += 1;
     } else {
-      skipped.push(`restart("${schedulerCfg.restartCron}")`);
+      skipped.push(`restart("${restartCron}")`);
     }
   }
 
-  if (schedulerCfg.monitoringCron) {
+  const monitoringCron = schedulerCfg.monitoringCron?.trim() ?? "";
+  if (monitoringCron) {
     const ok = app.scheduler.add({
       name: `${uuid}-monitoring`,
-      schedule: schedulerCfg.monitoringCron,
+      schedule: monitoringCron,
       handler: async () => {
         const latest = app.configStore.load(uuid);
         if (!latest) {
-          return;
+          return { success: true, message: "配置不存在，跳过采集" };
         }
         const state = await app.processManager.getState(uuid, latest);
         if (!state.isRunning) {
-          return;
+          return { success: true, message: "服务器未运行，跳过采集" };
         }
         // Single RCon round-trip per tick, on the shared per-server session.
         const snapshot = await collectRconPlayers(uuid, latest);
@@ -68,19 +89,24 @@ export function syncCronJobsForServer(
               lastSeen: nowIso,
             }));
           app.monitorDb.recordCollectionTick(uuid, snapshot.players.length, playerRecords);
+          return { success: true, message: `已采集在线人数: ${snapshot.players.length}` };
         }
+        return { success: false, message: "RCon 采集未返回有效玩家列表" };
+      },
+      onError: (error) => {
+        app.log.warn({ uuid, schedule: monitoringCron, err: error }, "scheduled monitoring threw an error");
       },
     });
     if (ok) {
       count += 1;
     } else {
-      skipped.push(`monitoring("${schedulerCfg.monitoringCron}")`);
+      skipped.push(`monitoring("${monitoringCron}")`);
     }
   }
 
   const cronJobs = schedulerCfg.cronJobs ?? {};
   for (const [taskId, job] of Object.entries(cronJobs)) {
-    if (!job || !job.cron) {
+    if (!job || !job.cron?.trim()) {
       continue;
     }
     const enabled = job.enabled ?? job.status === 1;
@@ -92,7 +118,7 @@ export function syncCronJobsForServer(
     const quietHoursEnd = job.quietHoursEnd;
     const ok = app.scheduler.add({
       name: `${uuid}-cron-${taskId}`,
-      schedule: job.cron,
+      schedule: job.cron.trim(),
       handler: async () => {
         const result = await executeCronAction(app, uuid, actionText, {
           quietHoursStart,
@@ -103,6 +129,10 @@ export function syncCronJobsForServer(
         } else {
           app.log.info({ uuid, taskId, message: result.message }, "cron job ok");
         }
+        return result;
+      },
+      onError: (error) => {
+        app.log.error({ uuid, taskId, err: error }, "cron job threw an error");
       },
     });
     if (ok) {

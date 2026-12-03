@@ -65,7 +65,15 @@ function loadSettings(): ServiceSettings {
 
 function saveSettings(settings: ServiceSettings): void {
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-  fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), "utf-8");
+  fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), {
+    encoding: "utf-8",
+    mode: 0o600,
+  });
+  try {
+    fs.chmodSync(settingsPath(), 0o600);
+  } catch {
+    // Windows ignores POSIX chmod.
+  }
 }
 
 function repoRoot(): string {
@@ -214,9 +222,12 @@ function probeService(port: number): Promise<ServiceProbe> {
 }
 
 function findListenerPid(port: number): number | null {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    return null;
+  }
   if (process.platform !== "win32") {
     try {
-      const out = execFileSync("sh", ["-c", `lsof -t -iTCP:${port} -sTCP:LISTEN`], {
+      const out = execFileSync("lsof", ["-t", `-iTCP:${port}`, "-sTCP:LISTEN"], {
         encoding: "utf-8",
         windowsHide: true,
         stdio: ["ignore", "pipe", "ignore"],
@@ -307,6 +318,9 @@ function killProcessOnly(pid: number): void {
 
 /** 读取进程命令行；失败返回 null（权限不足/进程已退出）。 */
 function readProcessCommandLine(pid: number): string | null {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return null;
+  }
   try {
     if (process.platform === "win32") {
       const out = execFileSync(
@@ -632,6 +646,15 @@ function syncWindowTheme(): void {
   mainWindow.webContents.send("theme:changed", nativeTheme.shouldUseDarkColors);
 }
 
+const MAX_IPC_TEXT_FILE_BYTES = 10 * 1024 * 1024;
+/** 仅允许读取用户通过原生文件选择器明确授权的文件，防止渲染进程被注入后任意读盘。 */
+const allowedDialogReadFiles = new Set<string>();
+
+function normalizeLocalPathKey(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
 function registerIpcHandlers(): void {
   ipcMain.handle("theme:shouldUseDarkColors", () => nativeTheme.shouldUseDarkColors);
 
@@ -670,16 +693,56 @@ function registerIpcHandlers(): void {
   ipcMain.handle("app:path", () => app.getAppPath());
 
   ipcMain.handle("shell:openPath", (_event, targetPath: string) => {
-    return shell.openPath(targetPath);
+    if (typeof targetPath !== "string" || !targetPath.trim()) {
+      return "无效路径";
+    }
+    const trimmed = targetPath.trim();
+    // 禁止 UNC 网络路径（如 \\attacker\share），防止 SMB 凭据泄露或远程执行。
+    if (trimmed.startsWith("\\\\") || trimmed.startsWith("//")) {
+      return "禁止打开网络共享路径";
+    }
+    const resolved = path.resolve(trimmed);
+    try {
+      const stat = fs.statSync(resolved);
+      if (!stat.isDirectory()) {
+        return "仅允许打开本地目录";
+      }
+    } catch {
+      return "目录不存在";
+    }
+    return shell.openPath(resolved);
   });
 
   ipcMain.handle("dialog:openFile", async (_event, options: Electron.OpenDialogOptions) => {
     const result = await dialog.showOpenDialog(options);
+    if (!result.canceled) {
+      for (const filePath of result.filePaths) {
+        allowedDialogReadFiles.add(normalizeLocalPathKey(filePath));
+      }
+      if (allowedDialogReadFiles.size > 100) {
+        const first = allowedDialogReadFiles.values().next().value;
+        if (first !== undefined) {
+          allowedDialogReadFiles.delete(first);
+        }
+      }
+    }
     return result;
   });
 
   ipcMain.handle("fs:readTextFile", (_event, filePath: string) => {
-    return fs.readFileSync(filePath, "utf-8");
+    if (typeof filePath !== "string" || !filePath.trim()) {
+      throw new Error("无效文件路径");
+    }
+    const key = normalizeLocalPathKey(filePath);
+    if (!allowedDialogReadFiles.has(key)) {
+      throw new Error("未授权的文件读取请求");
+    }
+    const resolved = path.resolve(filePath);
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile() || stat.size > MAX_IPC_TEXT_FILE_BYTES) {
+      throw new Error("文件不存在或超过大小限制");
+    }
+    return fs.readFileSync(resolved, "utf-8");
   });
 }
 

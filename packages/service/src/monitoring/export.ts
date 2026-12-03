@@ -43,7 +43,7 @@ export function buildStatsCsv(stats: StatsRecord[]): string {
   const lines = ["timestamp,player_count,server_fps"];
   for (const point of stats) {
     const fps = point.serverFps != null ? String(point.serverFps) : "";
-    lines.push(`${point.timestamp},${point.playerCount},${fps}`);
+    lines.push(`${csvEscape(point.timestamp)},${point.playerCount},${fps}`);
   }
   return `\ufeff${lines.join("\r\n")}\r\n`;
 }
@@ -67,8 +67,14 @@ function escapeHtml(value: string): string {
 }
 
 function csvEscape(value: string): string {
-  if (value.includes(",") || value.includes('"')) {
-    return `"${value.replace(/"/g, '""')}"`;
+  // 防 CSV 公式注入（DDE / Spreadsheet Formula Injection）：
+  // Excel/LibreOffice 会执行以 =, +, -, @ 或前导制表/回车开头的单元格。
+  let safe = value;
+  if (/^[=+\-@\t\r]/.test(safe)) {
+    safe = `'${safe}`;
   }
-  return value;
+  if (safe.includes(",") || safe.includes('"') || safe.includes("\n") || safe.includes("\r")) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }

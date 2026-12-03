@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ServerConfigPackage } from "../types/config.js";
@@ -209,10 +210,11 @@ export class ConfigStore {
     try {
       for (const [name, data] of Object.entries(sections)) {
         const filePath = assertSafeTargetPath(pkgDir, `${name}.json`);
-        const tmpPath = `${filePath}.${process.pid}.tmp`;
+        const tmpPath = `${filePath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
         fs.writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, {
           encoding: "utf-8",
           mode: PRIVATE_FILE_MODE,
+          flag: "wx",
         });
         pending.push({ tmpPath, filePath });
       }

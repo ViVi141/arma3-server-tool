@@ -1,12 +1,32 @@
 import { Cron } from "croner";
 
-export type CronJobHandler = () => void | Promise<void>;
+export type CronJobHandlerResult = void | { success?: boolean; message?: string };
+export type CronJobHandler = () => CronJobHandlerResult | Promise<CronJobHandlerResult>;
 
 export interface CronJobDef {
   name: string;
   schedule: string; // cron expression
   handler: CronJobHandler;
+  onError?: (error: unknown) => void;
 }
+
+export interface CronJobSnapshot {
+  name: string;
+  schedule: string;
+  nextRun: string | null;
+  lastRunAt: string | null;
+  lastSuccess: boolean | null;
+  lastMessage: string | null;
+}
+
+/**
+ * 新建服务器的内置默认调度配置。
+ * 后端落盘并与前端展示保持单一真相源，避免“前端显示默认开启、后端未注册”的割裂。
+ */
+export const DEFAULT_SCHEDULER_CONFIG = {
+  restartCron: "0 4 * * *",
+  monitoringCron: "*/5 * * * *",
+} as const;
 
 /** Validate a cron expression without scheduling anything. */
 export function isValidCron(schedule: string): boolean {
@@ -24,9 +44,16 @@ export function isValidCron(schedule: string): boolean {
   }
 }
 
+interface JobRuntimeState {
+  lastRunAt: string | null;
+  lastSuccess: boolean | null;
+  lastMessage: string | null;
+}
+
 export class Scheduler {
   private jobs: Map<string, Cron> = new Map();
   private schedules: Map<string, string> = new Map();
+  private runtime: Map<string, JobRuntimeState> = new Map();
 
   /**
    * Register a job. Invalid expressions are skipped (returns false) instead of
@@ -34,20 +61,42 @@ export class Scheduler {
    * whole service on startup.
    */
   add(def: CronJobDef): boolean {
-    if (!isValidCron(def.schedule)) {
+    const trimmedSchedule = def.schedule.trim();
+    if (!isValidCron(trimmedSchedule)) {
       this.remove(def.name);
       return false;
     }
     this.remove(def.name);
+    const state: JobRuntimeState = {
+      lastRunAt: null,
+      lastSuccess: null,
+      lastMessage: null,
+    };
     try {
-      const job = new Cron(def.schedule, () => {
-        // Handler failures must not kill the scheduler or leak unhandled rejections.
+      const job = new Cron(trimmedSchedule, () => {
+        // Handler failures must not kill the scheduler or leak unhandled rejections,
+        // while preserving observable run status and logging hooks.
+        state.lastRunAt = new Date().toISOString();
         Promise.resolve()
           .then(() => def.handler())
-          .catch(() => undefined);
+          .then((result) => {
+            if (result && typeof result === "object") {
+              state.lastSuccess = result.success ?? true;
+              state.lastMessage = result.message ?? null;
+            } else {
+              state.lastSuccess = true;
+              state.lastMessage = null;
+            }
+          })
+          .catch((error: unknown) => {
+            state.lastSuccess = false;
+            state.lastMessage = error instanceof Error ? error.message : String(error);
+            def.onError?.(error);
+          });
       });
       this.jobs.set(def.name, job);
-      this.schedules.set(def.name, def.schedule);
+      this.schedules.set(def.name, trimmedSchedule);
+      this.runtime.set(def.name, state);
       return true;
     } catch {
       this.remove(def.name);
@@ -61,6 +110,7 @@ export class Scheduler {
       job.stop();
       this.jobs.delete(name);
       this.schedules.delete(name);
+      this.runtime.delete(name);
     }
   }
 
@@ -70,12 +120,23 @@ export class Scheduler {
     }
     this.jobs.clear();
     this.schedules.clear();
+    this.runtime.clear();
   }
 
-  list(): { name: string; schedule: string }[] {
-    const items: { name: string; schedule: string }[] = [];
+  list(): CronJobSnapshot[] {
+    const items: CronJobSnapshot[] = [];
     for (const [name, schedule] of this.schedules.entries()) {
-      items.push({ name, schedule });
+      const job = this.jobs.get(name);
+      const state = this.runtime.get(name);
+      const next = job?.nextRun() ?? null;
+      items.push({
+        name,
+        schedule,
+        nextRun: next ? next.toISOString() : null,
+        lastRunAt: state?.lastRunAt ?? null,
+        lastSuccess: state?.lastSuccess ?? null,
+        lastMessage: state?.lastMessage ?? null,
+      });
     }
     return items;
   }

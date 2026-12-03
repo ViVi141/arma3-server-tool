@@ -134,9 +134,15 @@ function prevStep() {
 
 function generateRconPassword() {
   const chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const length = 16;
+  const maxUnbiased = Math.floor(0x100000000 / chars.length) * chars.length;
+  const buf = new Uint32Array(1);
   let pwd = "";
-  for (let i = 0; i < 12; i++) {
-    pwd += chars[Math.floor(Math.random() * chars.length)];
+  while (pwd.length < length) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < maxUnbiased) {
+      pwd += chars[buf[0] % chars.length];
+    }
   }
   rconPassword.value = pwd;
 }

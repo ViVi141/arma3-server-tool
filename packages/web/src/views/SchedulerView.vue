@@ -10,7 +10,7 @@ import { useConnectionsStore } from "@/stores/connections";
 import { useConfigEditorRegistration } from "@/composables/configEditor";
 import { applyDefaults } from "@/utils/defaults";
 import { cronStatus } from "@/utils/cron";
-import { createClient, type CronJobEntry, type MaintenancePolicy } from "@a3st/api-client";
+import { createClient, type CronJobEntry, type MaintenancePolicy, type ScheduleJobSnapshot } from "@a3st/api-client";
 
 const props = defineProps<{ connectionId: string; serverUuid: string }>();
 const store = useConnectionsStore();
@@ -19,6 +19,11 @@ const cfg = ref<Record<string, unknown>>({});
 const cronRows = ref<CronJobEntry[]>([]);
 const loading = ref(false);
 const syncing = ref(false);
+const scheduleLoading = ref(false);
+const liveJobs = ref<ScheduleJobSnapshot[]>([]);
+const serverTimeZone = ref("");
+const serverTime = ref("");
+const missingPersistedScheduler = ref(false);
 const selectedRows = ref<CronJobEntry[]>([]);
 /** 升级兼容：旧配置被逐字段补全后，必须让用户知道系统做了什么。 */
 const repairNotes = ref<string[]>([]);
@@ -207,6 +212,53 @@ function scheduler(): Record<string, unknown> {
   return cfg.value.scheduler as Record<string, unknown>;
 }
 
+async function refreshLiveSchedule() {
+  const client = getClientForScope();
+  if (!client || !props.serverUuid) {
+    return;
+  }
+  scheduleLoading.value = true;
+  try {
+    const res = await client.getSchedule(props.serverUuid);
+    if (res.success && res.data) {
+      liveJobs.value = res.data.jobs ?? [];
+      serverTimeZone.value = res.data.serverTimeZone ?? "";
+      serverTime.value = res.data.serverTime ?? "";
+    }
+  } catch {
+    /* 兼容旧版服务 */
+  } finally {
+    scheduleLoading.value = false;
+  }
+}
+
+function formatScheduleTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
+}
+
+function liveJobLabel(jobName: string): string {
+  if (jobName.endsWith("-restart")) return "内置定时重启";
+  if (jobName.endsWith("-monitoring")) return "内置监控采集";
+  const marker = "-cron-";
+  const idx = jobName.indexOf(marker);
+  return idx >= 0 ? `自定义：${jobName.slice(idx + marker.length)}` : jobName;
+}
+
+async function enableRecommendedDefaults() {
+  const sched = scheduler();
+  if (!String(sched.restartCron ?? "").trim()) {
+    sched.restartCron = "0 4 * * *";
+  }
+  if (!String(sched.monitoringCron ?? "").trim()) {
+    sched.monitoringCron = "*/5 * * * *";
+  }
+  missingPersistedScheduler.value = false;
+  await syncCron();
+}
+
 async function load() {
   const generation = ++loadGeneration;
   loading.value = true;
@@ -220,8 +272,18 @@ async function load() {
     const res = await client.getConfig(props.serverUuid);
     if (generation !== loadGeneration) return;
     if (res.success) {
-      cfg.value = applyDefaults(res.data as Record<string, unknown>);
-      const rawMaintenance = (res.data as Record<string, unknown>).maintenance;
+      const rawData = (res.data ?? {}) as Record<string, unknown>;
+      const rawScheduler = rawData.scheduler;
+      const hasPersistedScheduler =
+        Boolean(rawScheduler) && typeof rawScheduler === "object" && !Array.isArray(rawScheduler);
+      missingPersistedScheduler.value = !hasPersistedScheduler;
+      // 严禁对 scheduler section 使用前端假默认值，确保界面展示与服务端真实落盘一致。
+      const merged = applyDefaults(rawData);
+      merged.scheduler = hasPersistedScheduler
+        ? { ...(rawScheduler as Record<string, unknown>) }
+        : { restartCron: "", monitoringCron: "", cronJobs: {} };
+      cfg.value = merged;
+      const rawMaintenance = rawData.maintenance;
       maintenance.value = coercePolicy(rawMaintenance);
       const jobs = (scheduler().cronJobs ?? {}) as Record<string, CronJobEntry>;
       cronRows.value = Object.entries(jobs)
@@ -237,6 +299,7 @@ async function load() {
         }));
       originalTaskIds.value = new Set(cronRows.value.map((row) => row.taskId));
       repairNotes.value = [...inspectMaintenance(rawMaintenance), ...inspectJobs(jobs)];
+      await refreshLiveSchedule();
     }
   } finally {
     if (generation === loadGeneration) { loading.value = false; trackDirty = true; }
@@ -298,7 +361,9 @@ async function save() {
   if (!synced.success) throw new Error("配置已保存，但同步调度器失败，请重试「保存并同步到调度器」");
   if (uuid === props.serverUuid) {
     migrationPending.value = false;
+    missingPersistedScheduler.value = false;
     repairNotes.value = [];
+    await refreshLiveSchedule();
   }
   ElMessage.success("已保存并同步到调度器");
 }
@@ -403,6 +468,62 @@ onMounted(() => {
         :description="`${repairNotes.join('；')}。保存后将写入新格式；若旧策略另有约定，请先核对再保存。`"
         @close="repairNotes = []"
       />
+
+      <el-alert
+        v-if="missingPersistedScheduler"
+        class="repair-alert"
+        type="info"
+        show-icon
+        :closable="false"
+        title="此实例尚未配置内置定时计划（旧版配置未持久化 scheduler）"
+      >
+        <template #default>
+          <div class="missing-sched-row">
+            <span>当前后端未注册默认重启/监控任务。可一键启用默认计划（每天 04:00 重启 / 每 5 分钟采集），或在下方自行设置后保存。</span>
+            <el-button size="small" type="primary" :loading="syncing" @click="enableRecommendedDefaults">
+              一键启用默认计划
+            </el-button>
+          </div>
+        </template>
+      </el-alert>
+
+      <ArkTechPanel title="调度器实时状态" code="CRON-LIVE">
+        <div class="table-actions">
+          <el-button size="small" :loading="scheduleLoading" @click="refreshLiveSchedule">刷新状态</el-button>
+          <span class="hint-inline">
+            开服机时区：{{ serverTimeZone || "未知" }}
+            <template v-if="serverTime"> · 服务端时间：{{ formatScheduleTime(serverTime) }}</template>
+          </span>
+        </div>
+        <el-table
+          :data="liveJobs"
+          stripe
+          size="small"
+          empty-text="后端当前未注册任何生效的定时任务（配置并保存后立即显示）"
+        >
+          <el-table-column label="任务" min-width="140">
+            <template #default="{ row }">{{ liveJobLabel(row.name) }}</template>
+          </el-table-column>
+          <el-table-column prop="schedule" label="Cron" width="130" />
+          <el-table-column label="下次执行（本地显示）" min-width="165">
+            <template #default="{ row }">{{ formatScheduleTime(row.nextRun) }}</template>
+          </el-table-column>
+          <el-table-column label="上次执行" min-width="165">
+            <template #default="{ row }">{{ formatScheduleTime(row.lastRunAt) }}</template>
+          </el-table-column>
+          <el-table-column label="最近结果" min-width="180">
+            <template #default="{ row }">
+              <span
+                v-if="row.lastRunAt"
+                :class="row.lastSuccess === false ? 'field-hint--error' : ''"
+              >
+                {{ row.lastMessage || (row.lastSuccess ? "执行成功" : "执行失败") }}
+              </span>
+              <span v-else class="cell-na">尚未触发</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </ArkTechPanel>
 
       <ArkTechPanel title="内置计划" code="CRON-01">
         <p class="section-intro">最常用的基础定时计划，可直接点选预设或手动输入 5 段 Cron（分 时 日 月 周），留空即关闭。</p>
@@ -584,6 +705,7 @@ onMounted(() => {
 .task-id-hint { font-size: 11px; line-height: 1.4; margin: 4px 0 0; color: var(--el-color-warning); }
 .cron-invalid :deep(.el-input__wrapper) { box-shadow: 0 0 0 1px var(--el-color-danger) inset; }
 .repair-alert { margin-bottom: 12px; }
+.missing-sched-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .migration-table { margin: 8px 0; }
 .policy-flash { animation: policy-flash 1.6s ease; border-radius: 4px; }
 @keyframes policy-flash {

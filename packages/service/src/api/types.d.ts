@@ -16,6 +16,8 @@ import type { ServerHealthService } from "../health/service.js";
 import type { OperationsStore } from "../operations/store.js";
 import type { MaintenancePlanner } from "../maintenance/planner.js";
 import type { MaintenanceExecutor } from "../maintenance/executor.js";
+import type { SessionStore } from "../util/session-store.js";
+import type { AuthFailureLimiter } from "../util/auth-rate-limit.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -35,10 +37,13 @@ declare module "fastify" {
     modScanPathStore: ModScanPathStore;
     steamCmdSettingsStore: SteamCmdSettingsStore;
     asyncTaskManager: AsyncTaskManager;
+    sessionStore: SessionStore;
+    authFailureLimiter: AuthFailureLimiter;
     dataDir: string;
     serviceOptions: ServiceOptions;
   }
   interface FastifyRequest {
     authenticated: boolean;
+    authMethod?: "open" | "cookie" | "bearer" | "api_key" | "query_token" | "sse_ticket" | "read_only";
   }
 }

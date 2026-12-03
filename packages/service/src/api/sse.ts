@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { SteamCmdManager } from "../steamcmd/manager.js";
+import { isAllowedCorsOrigin, isAllowedRequestOrigin } from "../util/origin.js";
 
 interface SseClient {
   id: string;
@@ -104,13 +106,21 @@ export class SseManager {
     app.get(`${prefix}/steamcmd/stream`, async (req: FastifyRequest, reply: FastifyReply) => {
       reply.hijack();
       const origin = req.headers.origin;
-      const allowOrigin = origin && origin !== "null" ? origin : "*";
-      reply.raw.writeHead(200, {
+      const headers: Record<string, string> = {
         "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-store",
         "Connection": "keep-alive",
-        "Access-Control-Allow-Origin": allowOrigin,
-      });
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+      };
+      if (origin && origin !== "null" && (isAllowedCorsOrigin(origin) || isAllowedRequestOrigin(origin, req.headers.host))) {
+        headers["Access-Control-Allow-Origin"] = origin;
+        headers["Access-Control-Allow-Credentials"] = "true";
+        headers["Vary"] = "Origin";
+      } else if (!origin || origin === "null") {
+        headers["Access-Control-Allow-Origin"] = "*";
+      }
+      reply.raw.writeHead(200, headers);
       reply.raw.write(`data: ${JSON.stringify({ type: "connected", message: "已连接 SteamCMD 输出流" })}\n\n`);
 
       const history = steamCmd.getAggregatedLog(150);
@@ -131,7 +141,7 @@ export class SseManager {
         reply.raw.write(`data: ${runningData}\n\n`);
       }
 
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const id = randomUUID();
 
       // Keep alive
       const keepAlive = setInterval(() => {

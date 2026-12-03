@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { replaceFile } from "./replace-file.js";
 
@@ -15,11 +16,17 @@ export function chmodPrivate(filePath: string): void {
 
 /**
  * Atomically write a secret-bearing text file with mode 0o600.
- * Temp file is created with the same mode before rename.
+ * Temp file uses unpredictable CSPRNG suffix and exclusive create (wx) to
+ * prevent symlink clobbering races.
  */
 export function writePrivateTextFile(filePath: string, content: string): void {
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, content, { encoding: "utf-8", mode: PRIVATE_FILE_MODE });
+  const nonce = randomBytes(8).toString("hex");
+  const tmpPath = `${filePath}.${process.pid}.${nonce}.tmp`;
+  fs.writeFileSync(tmpPath, content, {
+    encoding: "utf-8",
+    mode: PRIVATE_FILE_MODE,
+    flag: "wx",
+  });
   replaceFile(tmpPath, filePath);
   chmodPrivate(filePath);
 }

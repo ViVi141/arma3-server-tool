@@ -18,6 +18,16 @@ export class AuthFailureLimiter {
     return Boolean(entry && entry.count >= this.maxFailures);
   }
 
+  /** Seconds remaining until the current block window expires (at least 1). */
+  retryAfterSeconds(ip: string): number {
+    const entry = this.hits.get(ip);
+    if (!entry) {
+      return 1;
+    }
+    const remainingMs = this.windowMs - (Date.now() - entry.windowStart);
+    return Math.max(1, Math.ceil(remainingMs / 1000));
+  }
+
   recordFailure(ip: string): void {
     const now = Date.now();
     const entry = this.hits.get(ip);

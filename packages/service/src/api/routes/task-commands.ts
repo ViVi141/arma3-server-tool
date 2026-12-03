@@ -19,6 +19,7 @@ import { startHeadlessClient, stopHeadlessClient } from "../../process/headless.
 import { resolveRconOptions } from "../../rcon/helpers.js";
 import { withRconClient } from "../../rcon/index.js";
 import { syncCronJobsForServer } from "../../scheduling/cron-sync.js";
+import { DEFAULT_SCHEDULER_CONFIG } from "../../scheduling/cron.js";
 import { restartServer, startServer, stopServer } from "../../scheduling/server-lifecycle.js";
 import { applySteamCmdSettings } from "../../settings/apply-steamcmd-settings.js";
 import { observeDownload } from "../../operations/source-events.js";
@@ -457,8 +458,12 @@ async function executeCommandBody(
           serverDir,
           executable: defaultServerExecutable(),
         },
+        scheduler: {
+          ...DEFAULT_SCHEDULER_CONFIG,
+        },
       };
       app.configStore.save(newUuid, initialConfig, configName);
+      syncCronJobsForServer(app, newUuid, initialConfig);
       return ok(`已创建服务器配置 ${configName} (${newUuid})`);
     }
     case "first_server_setup": {

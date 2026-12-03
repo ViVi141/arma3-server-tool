@@ -1,6 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { RconClient, type RconClientOptions } from "./client.js";
 import type { RconPlayer } from "../types/rcon.js";
+
+const SESSION_KEY_HMAC_SECRET = randomBytes(32);
 
 /** Disconnect a session after this long without any command. */
 const IDLE_DISCONNECT_MS = 5 * 60_000;
@@ -27,11 +29,11 @@ const failureCooldowns = new Map<string, number>();
 const playerSnapshots = new Map<string, { players: RconPlayer[]; at: number }>();
 
 function sessionKey(options: RconClientOptions): string {
-  // Hash the password so Maps / core dumps do not retain the plaintext secret.
-  const passwordDigest = createHash("sha256")
+  // Keyed HMAC prevents offline dictionary attacks if heap snapshots leak.
+  const passwordDigest = createHmac("sha256", SESSION_KEY_HMAC_SECRET)
     .update(options.password, "utf8")
     .digest("hex")
-    .slice(0, 16);
+    .slice(0, 24);
   return `${options.host}:${options.port}:${passwordDigest}`;
 }
 

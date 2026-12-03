@@ -2,6 +2,10 @@ import type {
   ApiResponse,
   LegacyTaskResponse,
   HealthData,
+  AuthStatusData,
+  AuthLoginData,
+  SseTicketData,
+  ScheduleData,
   ServerHealthData,
   ActionsData,
   ServerSummary,
@@ -46,40 +50,75 @@ export type * from "./types";
 export interface ClientOptions {
   baseUrl: string;
   token?: string;
+  useCredentials?: boolean;
+  csrfToken?: string;
   fetchImpl?: typeof fetch;
+}
+
+/** 仅保存在进程/页面内存中的会话 CSRF Token，永不写入 localStorage。 */
+const csrfTokenByBaseUrl = new Map<string, string>();
+
+export function setSessionCsrfToken(baseUrl: string, csrfToken: string | null | undefined): void {
+  const key = baseUrl.trim().replace(/\/+$/, "");
+  if (!csrfToken) {
+    csrfTokenByBaseUrl.delete(key);
+    return;
+  }
+  csrfTokenByBaseUrl.set(key, csrfToken);
+}
+
+export function getSessionCsrfToken(baseUrl: string): string | undefined {
+  return csrfTokenByBaseUrl.get(baseUrl.trim().replace(/\/+$/, ""));
 }
 
 export class A3stClient {
   readonly baseUrl: string;
   private readonly token: string | undefined;
+  private readonly useCredentials: boolean;
+  private readonly explicitCsrfToken: string | undefined;
   private readonly f: typeof fetch;
 
   constructor(options: ClientOptions) {
     this.baseUrl = options.baseUrl.trim().replace(/\/+$/, "");
     this.token = options.token;
+    this.useCredentials = options.useCredentials === true;
+    this.explicitCsrfToken = options.csrfToken;
     this.f = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   }
 
   // ---- helpers ----
 
-  private headers(extra?: Record<string, string>): Record<string, string> {
+  private credentialsMode(): RequestCredentials {
+    return this.useCredentials ? "include" : "same-origin";
+  }
+
+  private headers(extra?: Record<string, string>, includeCsrf = false): Record<string, string> {
     const h: Record<string, string> = { ...extra };
     if (this.token) {
       h["Authorization"] = `Bearer ${this.token}`;
+    } else if (includeCsrf) {
+      const csrf = this.explicitCsrfToken ?? getSessionCsrfToken(this.baseUrl);
+      if (csrf) {
+        h["X-A3ST-CSRF"] = csrf;
+      }
     }
     return h;
   }
 
   private async get<T>(path: string): Promise<ApiResponse<T>> {
-    const r = await this.f(`${this.baseUrl}${path}`, { headers: this.headers() });
+    const r = await this.f(`${this.baseUrl}${path}`, {
+      headers: this.headers(),
+      credentials: this.credentialsMode(),
+    });
     return r.json();
   }
 
   private async post<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
     const r = await this.f(`${this.baseUrl}${path}`, {
       method: "POST",
-      headers: this.headers(body != null ? { "Content-Type": "application/json" } : undefined),
+      headers: this.headers(body != null ? { "Content-Type": "application/json" } : undefined, true),
       body: body != null ? JSON.stringify(body) : undefined,
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -87,8 +126,9 @@ export class A3stClient {
   private async put<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
     const r = await this.f(`${this.baseUrl}${path}`, {
       method: "PUT",
-      headers: this.headers(body != null ? { "Content-Type": "application/json" } : undefined),
+      headers: this.headers(body != null ? { "Content-Type": "application/json" } : undefined, true),
       body: body != null ? JSON.stringify(body) : undefined,
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -96,7 +136,8 @@ export class A3stClient {
   private async deleteReq<T>(path: string): Promise<ApiResponse<T>> {
     const r = await this.f(`${this.baseUrl}${path}`, {
       method: "DELETE",
-      headers: this.headers(),
+      headers: this.headers(undefined, true),
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -104,14 +145,46 @@ export class A3stClient {
   async postRaw(path: string, init: RequestInit): Promise<Response> {
     return this.f(`${this.baseUrl}${path}`, {
       ...init,
-      headers: { ...this.headers(), ...(init.headers as Record<string, string> | undefined) },
+      credentials: init.credentials ?? this.credentialsMode(),
+      headers: { ...this.headers(undefined, true), ...(init.headers as Record<string, string> | undefined) },
     });
   }
 
-  // ---- Health ----
+  // ---- Health & Auth ----
 
   async health(): Promise<ApiResponse<HealthData>> {
     return this.get("/api/v1/health");
+  }
+
+  async authStatus(): Promise<ApiResponse<AuthStatusData>> {
+    const res = await this.get<AuthStatusData>("/api/v1/auth/status");
+    if (res.success && res.data) {
+      setSessionCsrfToken(this.baseUrl, res.data.csrfToken);
+    }
+    return res;
+  }
+
+  async login(token: string, remember = true): Promise<ApiResponse<AuthLoginData>> {
+    const res = await this.post<AuthLoginData>("/api/v1/auth/login", { token, remember });
+    if (res.success && res.data?.csrfToken) {
+      setSessionCsrfToken(this.baseUrl, res.data.csrfToken);
+    }
+    return res;
+  }
+
+  async logout(): Promise<ApiResponse<{ message: string }>> {
+    const res = await this.post<{ message: string }>("/api/v1/auth/logout");
+    setSessionCsrfToken(this.baseUrl, null);
+    return res;
+  }
+
+  async createSseTicket(): Promise<ApiResponse<SseTicketData>> {
+    return this.post<SseTicketData>("/api/v1/auth/sse-ticket");
+  }
+
+  async getSchedule(serverUuid?: string): Promise<ApiResponse<ScheduleData>> {
+    const qs = serverUuid ? `?serverUuid=${encodeURIComponent(serverUuid)}` : "";
+    return this.get<ScheduleData>(`/api/v1/schedule${qs}`);
   }
 
   // ---- Actions ----
@@ -190,12 +263,18 @@ export class A3stClient {
 
   async listServers(reload = false): Promise<ServerSummary[]> {
     const qs = reload ? "?reload=true" : "";
-    const r = await this.f(`${this.baseUrl}/api/v1/servers${qs}`, { headers: this.headers() });
+    const r = await this.f(`${this.baseUrl}/api/v1/servers${qs}`, {
+      headers: this.headers(),
+      credentials: this.credentialsMode(),
+    });
     return r.json();
   }
 
   async serverStatus(uuid: string): Promise<ServerStatus> {
-    const r = await this.f(`${this.baseUrl}/api/v1/servers/${uuid}/status`, { headers: this.headers() });
+    const r = await this.f(`${this.baseUrl}/api/v1/servers/${uuid}/status`, {
+      headers: this.headers(),
+      credentials: this.credentialsMode(),
+    });
     return r.json();
   }
 
@@ -224,8 +303,9 @@ export class A3stClient {
     const qs = writeCfg ? "?writeCfg=true" : "";
     const r = await this.f(`${this.baseUrl}/api/v1/servers/${uuid}/config${qs}`, {
       method: "PATCH",
-      headers: this.headers({ "Content-Type": "application/json" }),
+      headers: this.headers({ "Content-Type": "application/json" }, true),
       body: JSON.stringify(patch),
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -373,8 +453,9 @@ export class A3stClient {
   async submitTaskLegacy(payload: TaskPayload): Promise<LegacyTaskResponse> {
     const r = await this.f(`${this.baseUrl}/api/v1/task`, {
       method: "POST",
-      headers: this.headers({ "Content-Type": "application/json" }),
+      headers: this.headers({ "Content-Type": "application/json" }, true),
       body: JSON.stringify(payload),
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -422,8 +503,9 @@ export class A3stClient {
 
     const r = await this.f(`${this.baseUrl}/api/v1/servers/${uuid}/files/mission-pbo?${qs}`, {
       method: "POST",
-      headers: this.headers(),
+      headers: this.headers(undefined, true),
       body: form,
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }
@@ -439,8 +521,9 @@ export class A3stClient {
 
     const r = await this.f(`${this.baseUrl}/api/v1/servers/${uuid}/files/mod-list-html?${qs}`, {
       method: "POST",
-      headers: this.headers({ "Content-Type": "text/html" }),
+      headers: this.headers({ "Content-Type": "text/html" }, true),
       body: html,
+      credentials: this.credentialsMode(),
     });
     return r.json();
   }

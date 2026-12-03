@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { syncCronJobsForServer } from "../../scheduling/cron-sync.js";
 import { envelope } from "./shared.js";
 
 export function registerSnapshotsRoutes(app: FastifyInstance): void {
@@ -28,6 +29,7 @@ export function registerSnapshotsRoutes(app: FastifyInstance): void {
       return envelope(false, null, "NOT_FOUND", uuid);
     }
     app.configStore.invalidateCache(uuid);
+    syncCronJobsForServer(app, uuid);
     return envelope(true, { message: "快照已恢复" }, null, uuid);
   });
 }

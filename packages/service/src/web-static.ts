@@ -50,23 +50,46 @@ function mimeFor(filePath: string): string {
 }
 
 function isSafeUnderRoot(webRoot: string, candidate: string): boolean {
-  const root = path.normalize(webRoot);
-  const abs = path.normalize(candidate);
-  if (abs === root) {
+  const root = path.resolve(webRoot);
+  const abs = path.resolve(candidate);
+  const normalizeCase = (value: string) => (process.platform === "win32" ? value.toLowerCase() : value);
+  const normRoot = normalizeCase(root);
+  const normAbs = normalizeCase(abs);
+  if (normAbs === normRoot) {
     return true;
   }
-  const prefix = root.endsWith(path.sep) ? root : root + path.sep;
-  return abs.startsWith(prefix);
+  const prefix = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
+  return normAbs.startsWith(prefix);
+}
+
+function isRealPathUnderRoot(realRoot: string, targetFile: string): boolean {
+  try {
+    const realTarget = fs.realpathSync(targetFile);
+    return isSafeUnderRoot(realRoot, realTarget);
+  } catch {
+    return false;
+  }
 }
 
 export async function registerWebStatic(app: FastifyInstance, webRoot: string): Promise<void> {
+  const realWebRoot = fs.existsSync(webRoot) ? fs.realpathSync(webRoot) : path.resolve(webRoot);
+
   app.setNotFoundHandler(async (request: FastifyRequest, reply: FastifyReply) => {
     const method = request.method;
     if (method !== "GET" && method !== "HEAD") {
       return reply.code(404).send({ success: false, error: "Not found" });
     }
 
-    const urlPath = (request.url.split("?")[0] ?? "/");
+    const rawUrlPath = (request.url.split("?")[0] ?? "/");
+    let urlPath: string;
+    try {
+      urlPath = decodeURIComponent(rawUrlPath);
+    } catch {
+      return reply.code(400).send("Bad Request");
+    }
+    if (urlPath.includes("\0")) {
+      return reply.code(400).send("Bad Request");
+    }
     if (urlPath.startsWith("/api/")) {
       return reply.code(404).send({ success: false, error: "Not found" });
     }
@@ -76,13 +99,16 @@ export async function registerWebStatic(app: FastifyInstance, webRoot: string): 
       relative = "index.html";
     }
 
-    let file = path.join(webRoot, relative);
-    if (!isSafeUnderRoot(webRoot, file)) {
+    let file = path.resolve(realWebRoot, relative);
+    if (!isSafeUnderRoot(realWebRoot, file)) {
       return reply.code(403).send("Forbidden");
     }
 
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      file = path.join(webRoot, "index.html");
+      file = path.join(realWebRoot, "index.html");
+    }
+    if (!isRealPathUnderRoot(realWebRoot, file)) {
+      return reply.code(403).send("Forbidden");
     }
 
     reply.type(mimeFor(file));

@@ -4,7 +4,7 @@ import { CONSOLE_ACTIONS_KEY } from "@/composables/consoleActions";
 import { UI_COPY } from "@/constants/uiCopy";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { useConnectionsStore } from "@/stores/connections";
+import { useConnectionsStore, SAME_ORIGIN_CONNECTION_ID } from "@/stores/connections";
 import { useUiSettingsStore } from "@/stores/uiSettings";
 import { useConfigSessionStore } from "@/stores/configSession";
 import { cycleThemeMode } from "@/config/theme";
@@ -244,7 +244,20 @@ async function loadServers(forceReload = false) {
       return;
     }
     const reload = forceReload && uiSettings.allowExternalConfigRefresh;
-    servers.value = await client.listServers(reload);
+    const rawServers = await client.listServers(reload);
+    if (!Array.isArray(rawServers)) {
+      if (connectionId() === SAME_ORIGIN_CONNECTION_ID) {
+        const status = await store.detectSameOriginService();
+        if (status && status.authRequired && !status.authenticated) {
+          ElMessage.warning("登录会话已失效，请重新登录");
+          await router.replace({ path: "/login", query: { redirect: route.fullPath } });
+          return;
+        }
+      }
+      servers.value = [];
+      return;
+    }
+    servers.value = rawServers;
     const stillExists = servers.value.some((s) => s.uuid === selectedUuid.value);
     if (!stillExists) {
       selectedUuid.value = "";
@@ -259,8 +272,17 @@ async function loadServers(forceReload = false) {
         servers.value[0];
       await selectServer(preferred.uuid);
     }
-  } catch {
-    /* ignore */
+  } catch (err) {
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 401) {
+      if (connectionId() === SAME_ORIGIN_CONNECTION_ID) {
+        await store.detectSameOriginService();
+        ElMessage.warning("登录会话已失效，请重新登录");
+        await router.replace({ path: "/login", query: { redirect: route.fullPath } });
+      } else {
+        ElMessage.error("鉴权失败（401），请返回主机连接页检查 API Token");
+      }
+    }
   } finally {
     loading.value = false;
   }
@@ -839,6 +861,19 @@ const DIR_ITEMS: Array<{ label: string; handler: () => Promise<void> }> = [
   { label: "日志目录", handler: openLogDir },
 ];
 
+const canLogoutSession = computed(() => {
+  return (
+    connectionId() === SAME_ORIGIN_CONNECTION_ID &&
+    store.sameOriginStatus?.authMethod === "cookie"
+  );
+});
+
+async function handleLogout(): Promise<void> {
+  await store.logoutSameOrigin();
+  ElMessage.success("已退出登录");
+  await router.replace("/login");
+}
+
 provide(CONSOLE_ACTIONS_KEY, {
   execAction,
   execSave,
@@ -999,6 +1034,14 @@ provide(CONSOLE_ACTIONS_KEY, {
         </span>
       </template>
 
+      <el-button
+        v-if="canLogoutSession"
+        size="small"
+        data-testid="btn-logout-session"
+        @click="handleLogout"
+      >
+        退出登录
+      </el-button>
       <GlobalSettingsPopover v-if="selectedUuid" :compact="compactActions" />
     </template>
 

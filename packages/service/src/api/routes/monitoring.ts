@@ -102,21 +102,18 @@ export function registerMonitoringRoutes(app: FastifyInstance): void {
     const stats = app.monitorDb.getStats(uuid, 24);
     const manifest = app.configStore.listServers().find((item) => item.uuid === uuid);
     const html = buildDailyHtmlReport(manifest?.configName ?? uuid, uuid, stats);
-    reply.header("Content-Type", "text/html; charset=utf-8");
     return envelope(true, { html }, null, uuid);
   });
 
-  app.get("/servers/:uuid/monitoring/export/csv", async (req, reply) => {
+  app.get("/servers/:uuid/monitoring/export/csv", async (req) => {
     const { uuid } = req.params as { uuid: string };
     const query = req.query as { kind?: string };
     const kind = query.kind ?? "stats";
     if (kind === "players") {
       const csv = buildPlayersCsv(app.monitorDb.listPlayers(uuid));
-      reply.header("Content-Type", "text/csv; charset=utf-8");
       return envelope(true, { csv }, null, uuid);
     }
     const csv = buildStatsCsv(app.monitorDb.getStats(uuid, 24));
-    reply.header("Content-Type", "text/csv; charset=utf-8");
     return envelope(true, { csv }, null, uuid);
   });
 

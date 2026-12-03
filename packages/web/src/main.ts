@@ -32,9 +32,13 @@ app.config.errorHandler = (err, _instance, info) => {
     "position:fixed;z-index:99999;left:0;right:0;top:0;padding:12px 16px;"
     + "padding-top:max(12px, env(safe-area-inset-top));"
     + "background:#c42b1c;color:#fff;font:13px/1.4 Segoe UI,sans-serif";
-  banner.innerHTML =
-    `界面异常：${message}`
-    + ` <a href="#/connections" style="color:#fff;text-decoration:underline;margin-left:8px">返回主机连接</a>`;
+  const textNode = document.createElement("span");
+  textNode.textContent = `界面异常：${message}`;
+  const link = document.createElement("a");
+  link.href = "#/connections";
+  link.textContent = "返回主机连接";
+  link.style.cssText = "color:#fff;text-decoration:underline;margin-left:8px";
+  banner.append(textNode, " ", link);
   root.prepend(banner);
 };
 app.use(createPinia());

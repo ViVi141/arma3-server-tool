@@ -1,12 +1,31 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from "vue-router";
 import ServerConsoleView from "../views/ServerConsoleView.vue";
+import {
+  SAME_ORIGIN_CONNECTION_ID,
+  useConnectionsStore,
+} from "../stores/connections";
+import { isElectron } from "../utils/electron";
 
 const isMobile = import.meta.env.VITE_APP_MODE === "mobile";
+
+function isLoopbackHost(): boolean {
+  if (typeof window === "undefined") {
+    return true;
+  }
+  const host = window.location.hostname.toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
 
 const routes: RouteRecordRaw[] = [
   {
     path: "/",
+    name: "root",
     redirect: "/connections",
+  },
+  {
+    path: "/login",
+    name: "login",
+    component: () => import("../views/LoginView.vue"),
   },
   {
     path: "/connections",
@@ -41,6 +60,47 @@ export const router = createRouter({
   routes,
 });
 
+let initialWebAutoRouteDone = false;
+
+router.beforeEach(async (to) => {
+  if (isElectron() || isMobile) {
+    return true;
+  }
+
+  const store = useConnectionsStore();
+
+  // 进入同源控制台时，刷新一次 authStatus 以恢复内存中的 CSRF Token 并校验会话有效性。
+  if (to.params.connectionId === SAME_ORIGIN_CONNECTION_ID) {
+    const status = await store.detectSameOriginService();
+    if (!status) {
+      return { path: "/connections" };
+    }
+    if (status.authRequired && !status.authenticated) {
+      return { path: "/login", query: { redirect: to.fullPath } };
+    }
+    store.setActive(SAME_ORIGIN_CONNECTION_ID);
+    return true;
+  }
+
+  // 首次打开浏览器托管页面：若同源服务已开启认证（或处于远程域名/IP 访问），
+  // 直接引导到现代登录页或自动进入控制台，免去手动配置主机与复制 URL。
+  if (!initialWebAutoRouteDone && to.path === "/connections") {
+    initialWebAutoRouteDone = true;
+    const status = await store.detectSameOriginService();
+    if (status) {
+      if (status.authRequired && !status.authenticated) {
+        return { path: "/login" };
+      }
+      if (status.authRequired || !isLoopbackHost()) {
+        store.setActive(SAME_ORIGIN_CONNECTION_ID);
+        return { path: `/console/${SAME_ORIGIN_CONNECTION_ID}/dashboard` };
+      }
+    }
+  }
+
+  return true;
+});
+
 router.onError((error) => {
   console.error("Vue Router error:", error);
   const root = document.getElementById("app");
@@ -48,11 +108,23 @@ router.onError((error) => {
     return;
   }
   const message = error instanceof Error ? error.message : String(error);
-  root.innerHTML =
-    `<div style="padding:24px;font-family:Segoe UI,sans-serif;color:#1e1e1e;background:#fff;min-height:100vh">`
-    + `<h2 style="margin:0 0 12px">页面加载失败</h2>`
-    + `<p style="margin:0 0 8px">路由切换出错，请重启应用或返回主机连接页。</p>`
-    + `<pre style="white-space:pre-wrap;background:#f3f3f3;padding:12px;border-radius:4px">${message}</pre>`
-    + `<p><a href="#/connections">返回主机连接</a></p>`
-    + `</div>`;
+  const container = document.createElement("div");
+  container.style.cssText =
+    "padding:24px;font-family:Segoe UI,sans-serif;color:#1e1e1e;background:#fff;min-height:100vh";
+  const heading = document.createElement("h2");
+  heading.style.cssText = "margin:0 0 12px";
+  heading.textContent = "页面加载失败";
+  const desc = document.createElement("p");
+  desc.style.cssText = "margin:0 0 8px";
+  desc.textContent = "路由切换出错，请重启应用或返回主机连接页。";
+  const pre = document.createElement("pre");
+  pre.style.cssText = "white-space:pre-wrap;background:#f3f3f3;padding:12px;border-radius:4px";
+  pre.textContent = message;
+  const backP = document.createElement("p");
+  const backLink = document.createElement("a");
+  backLink.href = "#/connections";
+  backLink.textContent = "返回主机连接";
+  backP.appendChild(backLink);
+  container.append(heading, desc, pre, backP);
+  root.replaceChildren(container);
 });

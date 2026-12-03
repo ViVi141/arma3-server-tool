@@ -6,8 +6,27 @@ import { envelope } from "./shared.js";
 
 export function registerScheduleRoutes(app: FastifyInstance): void {
   // ===================== Scheduled Tasks =====================
-  app.get("/schedule", async () => {
-    return envelope(true, { jobs: app.scheduler.list() }, null, "");
+  app.get("/schedule", async (req, reply) => {
+    const query = req.query as { serverUuid?: string };
+    const serverUuid = query.serverUuid?.trim() ?? "";
+    if (serverUuid && !isSafeId(serverUuid)) {
+      reply.status(400);
+      return envelope(false, null, "INVALID_UUID", "");
+    }
+    const allJobs = app.scheduler.list();
+    const jobs = serverUuid
+      ? allJobs.filter((job) => job.name.startsWith(`${serverUuid}-`))
+      : allJobs;
+    return envelope(
+      true,
+      {
+        jobs,
+        serverTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        serverTime: new Date().toISOString(),
+      },
+      null,
+      serverUuid
+    );
   });
 
   app.post("/schedule/restart", async (req, reply) => {

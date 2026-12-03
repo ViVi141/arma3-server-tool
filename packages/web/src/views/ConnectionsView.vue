@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { createClient } from "@a3st/api-client";
 import { UI_COPY } from "@/constants/uiCopy";
-import { useConnectionsStore, type SavedConnection } from "@/stores/connections";
+import {
+  SAME_ORIGIN_CONNECTION_ID,
+  useConnectionsStore,
+  type SavedConnection,
+} from "@/stores/connections";
 
 const store = useConnectionsStore();
 const router = useRouter();
@@ -21,6 +25,7 @@ if (isMobile) {
 }
 
 const showAdd = ref(false);
+const editingId = ref<string | null>(null);
 const connectingId = ref<string | null>(null);
 const selectedId = ref<string | null>(null);
 const addForm = ref({
@@ -29,11 +34,17 @@ const addForm = ref({
   token: "",
 });
 
+const sameOriginStatus = computed(() => store.sameOriginStatus);
+
 onMounted(() => {
   void store.syncLocalFromElectronSettings();
+  void store.detectSameOriginService();
 });
 
 function connectionTag(conn: SavedConnection): string {
+  if (conn.isSameOrigin || conn.id === SAME_ORIGIN_CONNECTION_ID) {
+    return conn.authMode === "cookie" ? "SESSION" : "CURRENT";
+  }
   if (conn.id === "local") {
     return "LOCAL";
   }
@@ -43,15 +54,35 @@ function connectionTag(conn: SavedConnection): string {
   return "NODE";
 }
 
-async function testConnection(baseUrl: string, token?: string): Promise<boolean> {
+async function testConnection(
+  baseUrl: string,
+  token?: string
+): Promise<{ ok: boolean; needsAuth?: boolean }> {
   const client = createClient(baseUrl.trim().replace(/\/+$/, ""), token);
   try {
     const res = await client.health();
     if (!res.success) {
       ElMessage.error("连接失败：服务返回异常");
-      return false;
+      return { ok: false };
     }
-    return true;
+    const authConfigured = Boolean((res as unknown as { authConfigured?: boolean }).authConfigured);
+    const remoteEnabled = Boolean((res as unknown as { remoteAccessEnabled?: boolean }).remoteAccessEnabled);
+    if (authConfigured || remoteEnabled) {
+      try {
+        const statusRes = await client.authStatus();
+        if (statusRes.success && statusRes.data && statusRes.data.authRequired && !statusRes.data.authenticated) {
+          ElMessage.error(
+            statusRes.data.authConfigured
+              ? "鉴权失败：请填写正确的 API Token，或使用当前页面安全会话登录"
+              : "远程服务尚未配置 API_TOKEN，无法管理"
+          );
+          return { ok: false, needsAuth: true };
+        }
+      } catch {
+        // 旧版服务端无 /auth/status 时回退检查
+      }
+    }
+    return { ok: true };
   } catch (e) {
     let message = "无法连接到服务";
     if (e instanceof Error && e.message) {
@@ -68,7 +99,7 @@ async function testConnection(baseUrl: string, token?: string): Promise<boolean>
       }
     }
     ElMessage.error(message);
-    return false;
+    return { ok: false };
   }
 }
 
@@ -76,8 +107,18 @@ async function connect(conn: SavedConnection) {
   connectingId.value = conn.id;
   selectedId.value = conn.id;
   try {
-    const ok = await testConnection(conn.baseUrl, conn.token);
-    if (!ok) {
+    if (conn.isSameOrigin) {
+      const status = await store.detectSameOriginService();
+      if (status && status.authRequired && !status.authenticated) {
+        await router.push("/login");
+        return;
+      }
+    }
+    const check = await testConnection(conn.baseUrl, conn.token);
+    if (!check.ok) {
+      if (check.needsAuth && conn.isSameOrigin) {
+        await router.push("/login");
+      }
       return;
     }
     store.setActive(conn.id);
@@ -102,21 +143,53 @@ function onRowDblClick(conn: SavedConnection) {
   void connect(conn);
 }
 
+function openAddDialog() {
+  editingId.value = null;
+  addForm.value = { name: "", baseUrl: "", token: "" };
+  showAdd.value = true;
+}
+
+function openEditDialog(conn: SavedConnection) {
+  editingId.value = conn.id;
+  addForm.value = {
+    name: conn.name,
+    baseUrl: conn.baseUrl,
+    token: conn.token ?? "",
+  };
+  showAdd.value = true;
+}
+
 async function doAdd() {
   if (!addForm.value.name || !addForm.value.baseUrl) {
     return;
   }
 
   const baseUrl = addForm.value.baseUrl.trim().replace(/\/+$/, "");
-  const ok = await testConnection(baseUrl, addForm.value.token || undefined);
-  if (!ok) {
+  const token = addForm.value.token.trim() || undefined;
+  const check = await testConnection(baseUrl, token);
+  if (!check.ok) {
+    return;
+  }
+
+  if (editingId.value) {
+    const id = editingId.value;
+    store.updateConnection(id, {
+      name: addForm.value.name.trim(),
+      baseUrl,
+      token,
+    });
+    editingId.value = null;
+    addForm.value = { name: "", baseUrl: "", token: "" };
+    showAdd.value = false;
+    store.setActive(id);
+    await router.push(`/console/${id}/dashboard`);
     return;
   }
 
   const id = store.add({
-    name: addForm.value.name,
+    name: addForm.value.name.trim(),
     baseUrl,
-    token: addForm.value.token || undefined,
+    token,
   });
   addForm.value = { name: "", baseUrl: "", token: "" };
   showAdd.value = false;
@@ -139,6 +212,19 @@ async function doRemove(id: string) {
     selectedId.value = null;
   }
 }
+
+async function enterCurrentWebSession() {
+  const status = await store.detectSameOriginService();
+  if (!status) {
+    return;
+  }
+  if (status.authRequired && !status.authenticated) {
+    await router.push("/login");
+    return;
+  }
+  store.setActive(SAME_ORIGIN_CONNECTION_ID);
+  await router.push(`/console/${SAME_ORIGIN_CONNECTION_ID}/dashboard`);
+}
 </script>
 
 <template>
@@ -147,12 +233,22 @@ async function doRemove(id: string) {
       <p class="conn-page__kicker">HOSTS / 主机连接</p>
       <h1 class="conn-page__title">主机连接</h1>
       <p class="conn-page__sub">
-        Arma3 Server Tools Beta：选择本机或远程 Service 进入控制台。本地、局域网与 Tailscale 均走同一 HTTP API。
+        Arma3 Server Tools Beta：选择本机或远程 Service 进入控制台。浏览器同源访问支持安全 Cookie 会话登录，远程与脚本继续兼容 Bearer Token。
       </p>
     </header>
 
     <div class="connections-toolbar">
-      <el-button size="small" type="primary" data-testid="btn-add-host" @click="showAdd = true">
+      <el-button
+        v-if="sameOriginStatus && sameOriginStatus.authRequired"
+        size="small"
+        type="success"
+        plain
+        data-testid="btn-same-origin-login"
+        @click="enterCurrentWebSession"
+      >
+        {{ sameOriginStatus.authenticated ? "进入当前安全会话" : "登录当前网页服务" }}
+      </el-button>
+      <el-button size="small" type="primary" data-testid="btn-add-host" @click="openAddDialog">
         {{ UI_COPY.addHost }}
       </el-button>
     </div>
@@ -166,14 +262,14 @@ async function doRemove(id: string) {
           手机主控：点选主机即可连接。地址示例 http://192.168.31.176:19580，并填入 API Token。需与开服机同一局域网或经 Tailscale 可达。
         </template>
         <template v-else>
-          远程：开服机运行 @a3st/service 后添加 http://&lt;IP&gt;:19580 与 Token。双机见 docs/deployment-ab-openclaw.md；Electron 可在「服务设置」开启 0.0.0.0 监听。
+          网页端直接访问开服机地址即可使用安全会话登录（密钥不落 localStorage）；此处还可集中管理多台远程开服机。
         </template>
       </p>
 
       <div v-if="!store.connections.length" class="connections-empty">
         <p>{{ UI_COPY.connectionEmpty }}</p>
         <p class="connections-empty-hint">{{ UI_COPY.connectionEmptyHint }}</p>
-        <el-button size="small" type="primary" data-testid="btn-add-host-empty" @click="showAdd = true">
+        <el-button size="small" type="primary" data-testid="btn-add-host-empty" @click="openAddDialog">
           添加主机
         </el-button>
       </div>
@@ -204,7 +300,20 @@ async function doRemove(id: string) {
               >
                 连接
               </el-button>
-              <el-button size="small" @click.stop="doRemove(conn.id)">移除</el-button>
+              <el-button
+                v-if="!conn.isSameOrigin"
+                size="small"
+                @click.stop="openEditDialog(conn)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="!conn.isSameOrigin"
+                size="small"
+                @click.stop="doRemove(conn.id)"
+              >
+                移除
+              </el-button>
             </div>
           </li>
         </ul>
@@ -213,7 +322,7 @@ async function doRemove(id: string) {
 
     <el-dialog
       v-model="showAdd"
-      :title="UI_COPY.addHostDialog"
+      :title="editingId ? '编辑主机' : UI_COPY.addHostDialog"
       :width="addDialogWidth"
     >
       <el-form :label-position="addFormLabelPosition" :label-width="addFormLabelWidth">
@@ -233,13 +342,15 @@ async function doRemove(id: string) {
             data-testid="input-host-token"
             type="password"
             show-password
-            placeholder="api_token.txt 中的内容"
+            placeholder="开服机配置的 API_TOKEN（仅跨站远程连接需要）"
           />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showAdd = false">取消</el-button>
-        <el-button type="primary" data-testid="btn-add-host-confirm" @click="doAdd">添加并连接</el-button>
+        <el-button type="primary" data-testid="btn-add-host-confirm" @click="doAdd">
+          {{ editingId ? "保存并连接" : "添加并连接" }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

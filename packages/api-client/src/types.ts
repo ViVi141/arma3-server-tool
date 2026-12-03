@@ -31,11 +31,58 @@ export interface HealthData {
   /** Service 进程 PID（用于桌面端确认端口监听者）。 */
   pid?: number;
   remoteAccessEnabled: boolean;
+  authConfigured?: boolean;
   publicBaseUrl?: string;
   platform?: string;
   defaultServerExecutable?: string;
   defaultServerDir?: string;
   steamCmdBinary?: string;
+}
+
+// ---- Auth & Session ----
+
+export type AuthMethod = "none" | "open" | "cookie" | "bearer" | "api_key" | "read_only";
+
+export interface AuthStatusData {
+  authRequired: boolean;
+  authConfigured: boolean;
+  authenticated: boolean;
+  authMethod: AuthMethod;
+  csrfToken: string | null;
+  expiresAt?: string;
+  remoteAccessEnabled: boolean;
+}
+
+export interface AuthLoginData {
+  authenticated: boolean;
+  authMethod: "open" | "cookie";
+  csrfToken: string | null;
+  expiresAt?: string;
+  remember?: boolean;
+  message?: string;
+  retryAfterSeconds?: number;
+}
+
+export interface SseTicketData {
+  ticket: string;
+  expiresInSeconds: number;
+}
+
+// ---- Schedule ----
+
+export interface ScheduleJobSnapshot {
+  name: string;
+  schedule: string;
+  nextRun: string | null;
+  lastRunAt: string | null;
+  lastSuccess: boolean | null;
+  lastMessage: string | null;
+}
+
+export interface ScheduleData {
+  jobs: ScheduleJobSnapshot[];
+  serverTimeZone: string;
+  serverTime: string;
 }
 
 export interface HealthConfigSection {

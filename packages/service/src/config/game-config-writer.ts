@@ -83,9 +83,14 @@ function line(key: string, value: string | number | boolean): string {
 /**
  * Arma3 cfg 语法基于 SQF：字符串内的双引号用「重复双引号」表示（""），
  * 不能用反斜杠转义（\" 会被解析为字符串结束 + 非法 token，破坏整份 cfg）。
+ * 同时剔除 CR/LF/NUL 防止单行配置项被换行注入额外语句。
  */
 function escapeCfgString(value: string): string {
-  return value.replace(/"/g, '""');
+  return value.replace(/[\r\n\0]/g, "").replace(/"/g, '""');
+}
+
+function sanitizeSingleLine(value: string): string {
+  return value.replace(/[\r\n\0]/g, "");
 }
 
 function quotedLine(key: string, value: string): string {
@@ -490,7 +495,7 @@ function writeServerCfg(uuid: string, config: ServerConfigPackage, configRoot: s
         return;
       }
       lines.push(`  class Mission${index + 1} {`);
-      lines.push(`    template = "${template.replace(/"/g, '\\"')}";`);
+      lines.push(`    template = "${escapeCfgString(template)}";`);
       lines.push(`    difficulty = "${difficultyName(num(m.difficulty, 3))}";`);
       lines.push(...writeMissionParamsBlock(resolveMissionParamsText(config, str(m.template))));
       lines.push("  };");
@@ -700,7 +705,7 @@ function writeBattlEyeCfg(config: ServerConfigPackage, configRoot: string): stri
   // BattlEye requires RConPort to differ from game / Steam / BE traffic ports.
   const rconPort = resolveEffectiveRconPort(config);
   const lines = [
-    `RConPassword ${str(battleye.rconPassword)}`,
+    `RConPassword ${sanitizeSingleLine(str(battleye.rconPassword))}`,
     `RConPort ${rconPort}`,
   ];
 

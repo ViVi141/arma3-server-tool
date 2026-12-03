@@ -7,6 +7,7 @@ import { useBackgroundTasksStore } from "@/stores/backgroundTasks";
 
 const route = useRoute();
 const isConsole = computed(() => route.path.startsWith("/console/"));
+const isLogin = computed(() => route.path === "/login");
 const isConnections = computed(() => {
   return route.path === "/connections" || route.path === "/";
 });
@@ -34,7 +35,7 @@ function snackbarIcon(variant: "default" | "success" | "error"): string {
 
 <template>
   <div class="app-shell">
-    <div v-if="!isMobile && !isConsole" class="title-bar">
+    <div v-if="!isMobile && !isConsole && !isLogin" class="title-bar">
       <div class="title-bar-left">
         <span class="app-mark" aria-hidden="true">
           <M3Icon name="dns" :size="16" />

@@ -299,8 +299,14 @@ export class RconClient extends EventEmitter {
     return this.parsePlayerList(resp.message);
   }
 
+  private sanitizeArg(value: string): string {
+    return value.replace(/[\r\n\0]/g, " ").trim();
+  }
+
   async kick(playerId: string, reason?: string): Promise<RconResponse> {
-    const cmd = reason ? `kick ${playerId} ${reason}` : `kick ${playerId}`;
+    const safeId = this.sanitizeArg(playerId);
+    const safeReason = reason ? this.sanitizeArg(reason) : "";
+    const cmd = safeReason ? `kick ${safeId} ${safeReason}` : `kick ${safeId}`;
     return this.sendCommand(cmd);
   }
 
@@ -309,17 +315,19 @@ export class RconClient extends EventEmitter {
     timeMinutes?: number,
     reason?: string
   ): Promise<RconResponse> {
+    const safeTarget = this.sanitizeArg(target);
     const time = timeMinutes != null ? ` ${timeMinutes}` : "";
-    const why = reason ? ` ${reason}` : "";
-    return this.sendCommand(`ban ${target}${time}${why}`);
+    const safeReason = reason ? this.sanitizeArg(reason) : "";
+    const why = safeReason ? ` ${safeReason}` : "";
+    return this.sendCommand(`ban ${safeTarget}${time}${why}`);
   }
 
   async loadMission(missionName: string): Promise<RconResponse> {
-    return this.sendCommand(`#mission ${missionName}`);
+    return this.sendCommand(`#mission ${this.sanitizeArg(missionName)}`);
   }
 
   async broadcast(message: string): Promise<RconResponse> {
-    return this.sendCommand(`#say -1 ${message}`);
+    return this.sendCommand(`#say -1 ${this.sanitizeArg(message)}`);
   }
 
   async shutdown(): Promise<RconResponse> {
