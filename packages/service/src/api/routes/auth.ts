@@ -10,15 +10,12 @@ import {
 } from "../../util/session-store.js";
 import { envelope } from "./shared.js";
 
+/**
+ * 仅依据 Fastify 的 request.protocol 判断：未启用 trustProxy（A3ST_TRUST_PROXY）时
+ * 它只反映真实连接，客户端伪造的 X-Forwarded-Proto 不会生效。
+ */
 function isSecureRequest(request: FastifyRequest): boolean {
-  if (request.protocol === "https") {
-    return true;
-  }
-  const forwardedProto = request.headers["x-forwarded-proto"];
-  if (typeof forwardedProto === "string") {
-    return forwardedProto.split(",")[0]?.trim().toLowerCase() === "https";
-  }
-  return false;
+  return request.protocol === "https";
 }
 
 function readAdminPasswordHash(app: FastifyInstance): string {

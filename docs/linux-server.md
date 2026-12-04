@@ -130,12 +130,39 @@ a3st.example.com {
 - 上传限制：`client_max_body_size 100m`（与 Service PBO 上限一致）
 - 鉴权：优先让浏览器/客户端使用 `Authorization: Bearer <API_TOKEN>`；`?token=` 仅因 EventSource 无法设头而保留，**勿写入访问日志明文**（脱敏 `token=`）
 - 同源：若 UI 与 API 同域反代，可减少 CORS 问题；跨域时需保留 CORS 与凭据策略
+- 转发头：反代需传 `X-Forwarded-For` / `X-Forwarded-Proto`，并在 Service 设置 `A3ST_TRUST_PROXY`（见下）
+
+### 信任反向代理（`A3ST_TRUST_PROXY`）
+
+默认 **不信任** 任何转发头。此时 Service 看到的客户端 IP 是反代的 IP：
+
+- 鉴权失败限流（20 次/分钟）会变成「所有用户共享一个额度」，一人连续输错即可让他人暂时无法登录；
+- 登录 Cookie 不会带 `Secure` 标志（`X-Forwarded-Proto` 不被采信，以免被客户端伪造）。
+
+经反代访问时请设置：
+
+| 取值 | 含义 |
+|------|------|
+| `1`（正整数 N） | 信任最近 N 跳代理（单层 Caddy/Nginx 用 `1`） |
+| `true` | 信任所有来源的转发头（仅当 Service 只能经反代访问时使用） |
+| `127.0.0.1,10.0.0.0/8` | 仅信任列出的代理 IP / CIDR |
+| 未设置 / `false` | 不信任（默认） |
+
+### 无 Token 的本机模式
+
+未配置 `API_TOKEN` / 管理员密码、且仅绑定回环地址时，Service 对 `/api/*` 额外要求：
+
+- 拒绝 `Origin: null`（沙箱 iframe、`data:` 页面），也不返回对应 CORS 头；
+- `Host` 必须是 `localhost` / `127.0.0.1` / `[::1]`，否则返回 `403 HOST_NOT_ALLOWED`（防 DNS 重绑定）。需要自定义主机名时用 `A3ST_ALLOWED_HOSTS=name1,name2` 放行。
+
+一旦配置了 `API_TOKEN`，以上限制放宽（凭据本身即防线），Electron `file://` 界面与 Capacitor 可正常使用。**推荐始终配置 `API_TOKEN`**；Windows 桌面版首次启动会自动生成随机 Token。
 
 Service 侧环境变量建议：
 
 ```bash
 export HOST=127.0.0.1   # 仅本机，由反向代理对外
 export PORT=19580
+export A3ST_TRUST_PROXY=1   # 经单层反代访问时
 export API_TOKEN='long-random-secret'
 export WEB_ROOT=/opt/arma3-server-tool/packages/web/dist
 ```

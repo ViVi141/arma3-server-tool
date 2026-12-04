@@ -2,7 +2,14 @@
 
 格式基于各版本发布清单整理；详细条目见 [archive/releases/](archive/releases/)。
 
-## [2.0.0-beta.2] — 当前
+## [Unreleased]
+
+- 安全：无鉴权的本机模式拒绝 `Origin: null`（沙箱 iframe / `data:` 页面）并不再返回对应 CORS 放行头；回环绑定时校验 `Host` 为回环主机名，阻断 DNS 重绑定（`403 HOST_NOT_ALLOWED`，可用 `A3ST_ALLOWED_HOSTS` 放行）。配置了 Token 后保持 Electron `file://` / Capacitor 兼容。
+- 安全：新增 `A3ST_TRUST_PROXY`（默认关闭）。默认按真实对端 IP 限流、不再采信客户端伪造的 `X-Forwarded-Proto`（登录 Cookie 的 `Secure` 仅依据真实协议或可信代理）；经反代部署时按文档开启，避免一人输错密码锁死所有用户。
+- 安全：Windows 桌面端首次启动自动生成随机 API Token（旧版无 Token 的 Service 会随之重启对齐，游戏服进程不受影响）；设置页留空保存不再把本机 Service 置为无鉴权。
+- 测试：新增 `app.origin-hardening.test.ts`、`trust-proxy.test.ts`，扩充 `origin.test.ts`。
+
+## [2.0.0-beta.2]
 
 - 定时任务页修复打开卡顿：`MaintenancePlanner.list` 无发现记录时零磁盘扫描，有记录时仅扫描当前实例且跳过 Bikey 读取（`skipBikey`）；组件卸载时清理维护批次轮询定时器。
 - 定时任务与维护页交互简化：置顶常用「内置计划 / 自定义 Cron 任务」并提供快捷预设，未启用维护策略时折叠进阶表单，补充时区/星期快捷选项与三步维护指引。

@@ -41,6 +41,8 @@ describe("Modern Cookie Session Auth, CSRF, SSE Ticket & scrypt", () => {
       host: "127.0.0.1",
       dataDir: tmpDir,
       apiToken: secret,
+      // 仅在显式信任反向代理时才采信 X-Forwarded-Proto。
+      trustProxy: true,
     });
 
     // 1. 未登录状态

@@ -1,5 +1,9 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { isAllowedCorsOrigin, isAllowedRequestOrigin } from "./origin.js";
+import {
+  isAllowedCorsOrigin,
+  isAllowedLoopbackHostHeader,
+  isAllowedRequestOrigin,
+} from "./origin.js";
 
 const originalAllowedOrigins = process.env.A3ST_ALLOWED_ORIGINS;
 
@@ -35,6 +39,50 @@ describe("isAllowedCorsOrigin", () => {
     expect(isAllowedCorsOrigin("https://panel.example")).toBe(true);
     expect(isAllowedCorsOrigin("http://10.0.0.5:8080")).toBe(true);
     expect(isAllowedCorsOrigin("https://other.example")).toBe(false);
+  });
+});
+
+describe("allowNullOrigin 选项", () => {
+  it("无鉴权模式下拒绝 Origin: null，但仍允许无 Origin 与回环来源", () => {
+    expect(isAllowedCorsOrigin("null", { allowNullOrigin: false })).toBe(false);
+    expect(isAllowedRequestOrigin("null", "127.0.0.1:19580", { allowNullOrigin: false })).toBe(false);
+    expect(isAllowedRequestOrigin(undefined, "127.0.0.1:19580", { allowNullOrigin: false })).toBe(true);
+    expect(isAllowedRequestOrigin("http://localhost:5173", "127.0.0.1:19580", { allowNullOrigin: false })).toBe(true);
+  });
+});
+
+describe("isAllowedLoopbackHostHeader", () => {
+  const originalHosts = process.env.A3ST_ALLOWED_HOSTS;
+
+  afterEach(() => {
+    if (originalHosts === undefined) {
+      delete process.env.A3ST_ALLOWED_HOSTS;
+    } else {
+      process.env.A3ST_ALLOWED_HOSTS = originalHosts;
+    }
+  });
+
+  it("允许回环主机名（含端口与 IPv6）以及缺失 Host", () => {
+    expect(isAllowedLoopbackHostHeader("127.0.0.1:19580")).toBe(true);
+    expect(isAllowedLoopbackHostHeader("localhost")).toBe(true);
+    expect(isAllowedLoopbackHostHeader("LOCALHOST:5173")).toBe(true);
+    expect(isAllowedLoopbackHostHeader("[::1]:19580")).toBe(true);
+    expect(isAllowedLoopbackHostHeader(undefined)).toBe(true);
+  });
+
+  it("拒绝重绑定域名、LAN 地址与畸形 Host", () => {
+    expect(isAllowedLoopbackHostHeader("evil.example:19580")).toBe(false);
+    expect(isAllowedLoopbackHostHeader("127.0.0.1.evil.example")).toBe(false);
+    expect(isAllowedLoopbackHostHeader("192.168.1.5:19580")).toBe(false);
+    expect(isAllowedLoopbackHostHeader("a b")).toBe(false);
+    expect(isAllowedLoopbackHostHeader("")).toBe(false);
+  });
+
+  it("遵循 A3ST_ALLOWED_HOSTS 白名单", () => {
+    process.env.A3ST_ALLOWED_HOSTS = "panel.local, Nas.Lan";
+    expect(isAllowedLoopbackHostHeader("panel.local:19580")).toBe(true);
+    expect(isAllowedLoopbackHostHeader("nas.lan")).toBe(true);
+    expect(isAllowedLoopbackHostHeader("other.local")).toBe(false);
   });
 });
 

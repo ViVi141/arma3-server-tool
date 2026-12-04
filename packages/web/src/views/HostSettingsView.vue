@@ -72,6 +72,8 @@ async function saveSettings() {
       apiToken: localToken.value.trim(),
       remoteAccessEnabled: remoteEnabled.value,
     });
+    // 留空时主进程会生成新 Token，回读以便界面与实际一致。
+    localToken.value = (await window.electronAPI.getServiceSettings()).apiToken ?? "";
     await connections.syncLocalFromElectronSettings();
     const status = await window.electronAPI.restartService();
     if (status.running) {
@@ -126,6 +128,7 @@ onMounted(loadSettings);
 
         <el-form-item label="API Token">
           <el-input v-model="localToken" type="password" show-password style="width: 320px;" />
+          <span class="field-hint">首次启动自动生成；留空保存将重新生成随机 Token</span>
         </el-form-item>
 
         <el-form-item label="允许远程控制">

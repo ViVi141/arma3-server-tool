@@ -3,6 +3,7 @@ import { execFileSync, spawn, type ChildProcess } from "child_process";
 import http from "http";
 import path from "path";
 import fs from "fs";
+import { randomBytes } from "crypto";
 import { fileURLToPath } from "url";
 
 const MAIN_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -47,20 +48,55 @@ function dataDir(): string {
   return path.join(app.getPath("userData"), "a3st-data");
 }
 
-function loadSettings(): ServiceSettings {
+/** 生成 192 位随机 API Token（base64url，32 字符）。 */
+function generateApiToken(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+/**
+ * 本次启动是否为空 Token 的安装自动生成了新 Token。
+ * 升级前已在运行的旧 Service 没有 Token，必须重启才能与新 Token 对齐。
+ */
+let apiTokenGeneratedThisLaunch = false;
+/** 落盘失败时的内存兜底，保证同一进程内多次读取到同一个 Token。 */
+let generatedApiTokenCache: string | null = null;
+
+function readSettingsFromDisk(): ServiceSettings {
   try {
     const raw = fs.readFileSync(settingsPath(), "utf-8");
     const parsed = JSON.parse(raw) as Partial<ServiceSettings>;
     return {
       port: parsed.port ?? DEFAULT_SETTINGS.port,
       host: parsed.host ?? DEFAULT_SETTINGS.host,
-      apiToken: parsed.apiToken ?? DEFAULT_SETTINGS.apiToken,
+      apiToken: typeof parsed.apiToken === "string" ? parsed.apiToken : DEFAULT_SETTINGS.apiToken,
       remoteAccessEnabled: parsed.remoteAccessEnabled ?? DEFAULT_SETTINGS.remoteAccessEnabled,
       closeBehavior: parsed.closeBehavior === "tray" || parsed.closeBehavior === "quit" ? parsed.closeBehavior : "ask",
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
+}
+
+/**
+ * 读取被控设置。API Token 为空时自动生成随机 Token 并落盘：
+ * 本机 Service 默认不再以「无鉴权」运行，避免任意网页或本机其他程序直接驱动管理 API。
+ */
+function loadSettings(): ServiceSettings {
+  const settings = readSettingsFromDisk();
+  if (settings.apiToken.trim()) {
+    return settings;
+  }
+  if (!generatedApiTokenCache) {
+    generatedApiTokenCache = generateApiToken();
+    apiTokenGeneratedThisLaunch = true;
+  }
+  const withToken: ServiceSettings = { ...settings, apiToken: generatedApiTokenCache };
+  try {
+    saveSettings(withToken);
+  } catch (err) {
+    console.warn("Failed to persist generated API token; keeping it in memory only:", err);
+  }
+  return withToken;
 }
 
 function saveSettings(settings: ServiceSettings): void {
@@ -667,7 +703,8 @@ function registerIpcHandlers(): void {
     const normalized: ServiceSettings = {
       port: settings.port ?? DEFAULT_SETTINGS.port,
       host: settings.host ?? DEFAULT_SETTINGS.host,
-      apiToken: settings.apiToken ?? "",
+      // 留空表示「自动生成」，不允许把本机 Service 保存为无鉴权。
+      apiToken: settings.apiToken?.trim() ? settings.apiToken.trim() : generateApiToken(),
       remoteAccessEnabled: !!settings.remoteAccessEnabled,
       // Preserve tray preference even when the web client posts settings
       // without this field.
@@ -1049,6 +1086,12 @@ if (!gotLock) {
       if (started) {
         probe = await waitForServiceReady(settings.port, 30000);
       }
+    } else if (apiTokenGeneratedThisLaunch) {
+      // 升级前遗留的旧 Service 以「无 Token」运行；Token 刚生成，必须重启它才能对齐，
+      // 否则控制台的本机连接会全部 401。startService 只结束 Service，不动游戏服进程。
+      console.log("Generated API token on first launch; restarting existing service to apply it");
+      const started = await startService();
+      probe = started ? await waitForServiceReady(settings.port, 30000) : "down";
     } else {
       await adoptListenerIfPresent(settings.port);
       console.log(`Reusing service already listening on ${settings.port} (${probe})`);

@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
@@ -43,6 +43,11 @@ export interface ServiceOptions {
   opsReadToken?: string;
   webDistDir?: string;
   logStream?: NodeJS.WritableStream;
+  /**
+   * 反向代理信任设置，未提供时读取 A3ST_TRUST_PROXY（默认不信任）。
+   * 仅在服务只能经由可信反代访问时开启，否则 X-Forwarded-* 可被客户端伪造。
+   */
+  trustProxy?: TrustProxySetting;
 }
 
 const TOKEN_COMPARE_KEY = randomBytes(32);
@@ -61,7 +66,8 @@ export function safeTokenEquals(provided: unknown, expected: string): boolean {
 }
 
 import { isLoopbackHost } from "./util/host.js";
-import { isAllowedCorsOrigin, isAllowedRequestOrigin } from "./util/origin.js";
+import { isAllowedCorsOrigin, isAllowedLoopbackHostHeader, isAllowedRequestOrigin } from "./util/origin.js";
+import { parseTrustProxy, type TrustProxySetting } from "./util/trust-proxy.js";
 
 const LISTEN_RETRY_CODES = new Set(["EADDRINUSE", "EACCES", "EADDRNOTAVAIL"]);
 
@@ -98,6 +104,9 @@ export async function createService(options: ServiceOptions) {
   const opsReadToken = (options.opsReadToken ?? process.env.A3ST_OPS_READ_TOKEN ?? "").trim();
   if (opsReadToken && safeTokenEquals(opsReadToken, options.apiToken?.trim() ?? "")) throw new Error("只读运维 Token 必须与管理 Token 不同");
   const app = Fastify({
+    // Fastify 运行时支持数字（信任跳数），但其类型声明遗漏了 number。
+    trustProxy: (options.trustProxy ??
+      parseTrustProxy(process.env.A3ST_TRUST_PROXY)) as FastifyServerOptions["trustProxy"],
     logger: {
       redact: {
         paths: [
@@ -207,22 +216,50 @@ export async function createService(options: ServiceOptions) {
     "/api/v1/auth/logout",
   ]);
 
+  // 管理凭据（API_TOKEN 或管理员密码哈希）是否已配置；每次请求实时读取，与鉴权判断一致。
+  const isAdminAuthConfigured = (): boolean =>
+    Boolean(
+      (options.apiToken?.trim() ?? "") ||
+        (options.adminPasswordHash ?? process.env.A3ST_ADMIN_PASSWORD_HASH ?? "").trim()
+    );
+
   app.addHook("onRequest", async (request, reply) => {
     const pathOnly = request.url.split("?")[0] ?? request.url;
     const clientIp = request.ip || "unknown";
+    const adminAuthConfigured = isAdminAuthConfigured();
 
-    // 任意网页不得驱动本机 API：Origin 不在白名单（且非同源）直接拒绝，
-    // 覆盖无需 CORS 预检的简单请求（表单 POST 等）。
-    if (
-      pathOnly.startsWith("/api/") &&
-      !isAllowedRequestOrigin(request.headers.origin, request.headers.host)
-    ) {
-      reply.status(403).send({
-        success: false,
-        message: "Forbidden: origin not allowed",
-        code: "ORIGIN_NOT_ALLOWED",
-      });
-      return;
+    if (pathOnly.startsWith("/api/")) {
+      // 任意网页不得驱动本机 API：Origin 不在白名单（且非同源）直接拒绝，
+      // 覆盖无需 CORS 预检的简单请求（表单 POST 等）。
+      // 无鉴权时连 Origin: null（沙箱 iframe / data: 页面）也拒绝，仅有凭据时才兼容 file:// 界面。
+      if (
+        !isAllowedRequestOrigin(request.headers.origin, request.headers.host, {
+          allowNullOrigin: adminAuthConfigured,
+        })
+      ) {
+        reply.status(403).send({
+          success: false,
+          message: "Forbidden: origin not allowed",
+          code: "ORIGIN_NOT_ALLOWED",
+        });
+        return;
+      }
+
+      // DNS 重绑定防护：本机无鉴权时，攻击者域名解析到 127.0.0.1 后 Origin 与 Host 仍一致，
+      // 必须额外要求 Host 是回环主机名（或 A3ST_ALLOWED_HOSTS 白名单）。
+      if (
+        !adminAuthConfigured &&
+        isLoopbackHost(options.host) &&
+        !isAllowedLoopbackHostHeader(request.headers.host)
+      ) {
+        reply.status(403).send({
+          success: false,
+          message:
+            "Forbidden: host not allowed in unauthenticated local mode (configure API_TOKEN or A3ST_ALLOWED_HOSTS)",
+          code: "HOST_NOT_ALLOWED",
+        });
+        return;
+      }
     }
 
     // 静态 UI（/, /assets/*）不能要求 Bearer：浏览器直接打开页面时没有 Authorization。
@@ -373,11 +410,17 @@ export async function createService(options: ServiceOptions) {
   // 其他站点不返回 CORS 头（浏览器读不到响应），并由 onRequest 直接拒绝。
   await app.register(cors, {
     origin: (origin, cb) => {
-      if (!origin || origin === "null") {
+      if (!origin) {
         cb(null, "*");
         return;
       }
-      cb(null, isAllowedCorsOrigin(origin) ? origin : false);
+      // 无鉴权时 Origin: null 不得获得 CORS 放行（否则沙箱 iframe 可读取本机 API 响应）。
+      const allowNullOrigin = isAdminAuthConfigured();
+      if (origin === "null") {
+        cb(null, allowNullOrigin ? "*" : false);
+        return;
+      }
+      cb(null, isAllowedCorsOrigin(origin, { allowNullOrigin }) ? origin : false);
     },
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type", "X-Api-Key", "X-A3ST-CSRF", "Accept"],

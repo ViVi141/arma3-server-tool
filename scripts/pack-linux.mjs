@@ -244,6 +244,11 @@ function envExample() {
   "# A3ST_KEEP_SERVERS_ON_STOP=1",
   "# 可选：额外允许的浏览器来源（逗号分隔，反向代理同源时通常不需要）",
   "# A3ST_ALLOWED_ORIGINS=https://a3st.example.com",
+  "# 可选：经反向代理访问时信任 X-Forwarded-For/Proto（true / 跳数 / 代理 IP 列表）。",
+  "# 不设置则按真实对端 IP 限流且不信任转发头；仅当服务只能经可信代理访问时开启。",
+  "# A3ST_TRUST_PROXY=1",
+  "# 可选：无 API_TOKEN 的本机模式下额外允许的 Host 主机名（逗号分隔，防 DNS 重绑定）",
+  "# A3ST_ALLOWED_HOSTS=",
   "",
   ].join("\n");
 }
