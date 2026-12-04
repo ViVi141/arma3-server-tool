@@ -34,14 +34,17 @@ export default defineConfig({
         "src/api/health.ts",
       ],
       thresholds: {
-        statements: 74,
-        branches: 66,
-        functions: 82,
-        lines: 75,
+        statements: 76,
+        branches: 68,
+        functions: 83,
+        lines: 77,
         // 鉴权 / 来源校验 / 上传安全属于安全边界，单独要求更高覆盖。
         "src/util/session-store.ts": securityModuleThreshold,
         "src/util/origin.ts": securityModuleThreshold,
         "src/util/upload-safety.ts": securityModuleThreshold,
+        // 设置路由与同步状态判定已有完整用例，防止回退。
+        "src/api/routes/settings.ts": { statements: 90, branches: 75, functions: 90, lines: 90 },
+        "src/config/sync-state.ts": { statements: 90, branches: 75, functions: 90, lines: 90 },
       },
     },
   },
