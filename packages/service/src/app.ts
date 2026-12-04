@@ -21,6 +21,7 @@ import { closeProxyAgents } from "./steamcmd/proxy-fetch.js";
 import { ServerHealthService } from "./health/service.js";
 import { OperationsStore } from "./operations/store.js";
 import { EmailNotifier } from "./operations/email.js";
+import { WebhookNotifier } from "./operations/webhook.js";
 import { wireHealthEvents } from "./operations/health-events.js";
 import { MaintenancePlanner } from "./maintenance/planner.js";
 import { MaintenanceExecutor } from "./maintenance/executor.js";
@@ -146,6 +147,9 @@ export async function createService(options: ServiceOptions) {
   await monitorDb.waitReady();
   const operations = new OperationsStore(options.dataDir, () => Date.now(), () => {
     const values: string[] = [options.apiToken ?? "", opsReadToken, process.env.A3ST_SMTP_PASSWORD ?? ""];
+    for (const [name, value] of Object.entries(process.env)) {
+      if (name.startsWith("A3ST_WEBHOOK_") && name !== "A3ST_WEBHOOK_ALLOW_HTTP" && value) values.push(value);
+    }
     for (const { uuid } of configStore.listServers()) {
       const cfg = configStore.load(uuid);
       for (const value of [cfg?.battleye?.rconPassword, cfg?.basic?.password, cfg?.basic?.passwordAdmin, cfg?.basic?.passwordCommand]) {
@@ -194,6 +198,7 @@ export async function createService(options: ServiceOptions) {
   const maintenanceAutoScheduler = new MaintenanceAutoScheduler(app, maintenancePlanner, maintenanceExecutor);
   const unwireHealthEvents = wireHealthEvents(app);
   const emailNotifier = new EmailNotifier(operations, undefined, () => app.log.error("邮件状态落盘失败，保留待发送记录以供重试"));
+  const webhookNotifier = new WebhookNotifier(operations, undefined, () => app.log.error("Webhook 状态落盘失败，保留待发送记录以供重试"));
   const operationsPruneTimer = setInterval(() => {
     try { operations.prune(); } catch { app.log.error("运维事件保留清理失败，数据未被宣布清理成功"); }
   }, 3600000);
@@ -445,6 +450,7 @@ export async function createService(options: ServiceOptions) {
     serverHealth.close();
     clearInterval(operationsPruneTimer);
     await emailNotifier.close();
+    await webhookNotifier.close();
     operations.close();
     instanceSseManager.unwireSteamCmd(steamCmd);
     instanceSseManager.closeAll();
@@ -480,6 +486,7 @@ export async function createService(options: ServiceOptions) {
   app.log.info(`Cron jobs synced on startup: ${cronCount} job(s)`);
   serverHealth.start();
   emailNotifier.start();
+  webhookNotifier.start();
   maintenancePlanner.start();
   maintenanceAutoScheduler.start();
 

@@ -3,8 +3,10 @@ import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { EmailDelivery, NotificationSettings, MaintenanceCheckpoint, OperationEvent, OperationEventInput, OperationEventPage } from "../types/operations.js";
+import type { EmailDelivery, NotificationSettings, MaintenanceCheckpoint, OperationEvent, OperationEventInput, OperationEventPage, WebhookDelivery, WebhookSettings } from "../types/operations.js";
 import { DEFAULT_NOTIFICATION_SETTINGS, validateNotificationSettings } from "./notification-settings.js";
+import { DEFAULT_WEBHOOK_SETTINGS, validateWebhookSettings } from "./webhook-settings.js";
+import { WEBHOOK_ERROR_CODES } from "./webhook.js";
 import type { MaintenanceDiscovery } from "../types/maintenance.js";
 import { replaceFile } from "../util/replace-file.js";
 
@@ -18,6 +20,8 @@ export type OperationNotice = { id: string } & (
   { kind: "record"; input: OperationEventInput; completed?: boolean } |
   { kind: "resolve"; batchIds?: string[]; reasonCode?: string; serverUuid?: string; modId?: number; exceptReasons?: string[]; exceptTypes?: OperationEvent["type"][] }
 );
+
+export class InvalidWebhookRequest extends Error {}
 
 export class ExpiredOperationsCursor extends Error {
   constructor(public earliestCursor: number) { super("事件游标已过期，请从 earliestCursor 重新同步当前事件快照"); }
@@ -62,6 +66,8 @@ export class OperationsStore extends EventEmitter {
         CREATE TABLE IF NOT EXISTS ops_settings (key TEXT PRIMARY KEY, payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS ops_email (id TEXT PRIMARY KEY, event_id TEXT, sequence INTEGER UNIQUE, state TEXT NOT NULL, next_attempt_at TEXT, payload TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS ops_email_due ON ops_email(state,next_attempt_at);
+        CREATE TABLE IF NOT EXISTS ops_webhook (id TEXT PRIMARY KEY, channel TEXT NOT NULL, sequence INTEGER, state TEXT NOT NULL, next_attempt_at TEXT, payload TEXT NOT NULL, UNIQUE(sequence, channel));
+        CREATE INDEX IF NOT EXISTS ops_webhook_due ON ops_webhook(state,next_attempt_at);
       `);
       this.persist();
       this.prune();
@@ -121,15 +127,18 @@ export class OperationsStore extends EventEmitter {
     const json = JSON.stringify(event);
     this.db.run("UPDATE ops_changes SET payload=? WHERE sequence=?", [json, event.sequence]);
     this.db.run("INSERT INTO ops_events VALUES (?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET recovered_at=excluded.recovered_at,payload=excluded.payload", [event.eventId, key, event.recoveredAt, json]);
-    // 事件与发送队列在同一事务中落盘，进程中断不会出现有事件但丢邮件的缝隙。
-    const settings = this.notificationSettings();
-    if (settings.enabled && event.requiresAttention && ["occurred", "changed", "recovered"].includes(event.change)) {
+    // 事件与发送队列（邮件、Webhook）在同一事务中落盘，进程中断不会出现有事件但丢通知的缝隙。
+    if (event.requiresAttention && ["occurred", "changed", "recovered"].includes(event.change)) {
+      const settings = this.notificationSettings();
+      const hooks = this.webhookSettings();
       const recovery = event.change === "recovered";
-      this.insertEmail(settings, recovery ? "recovery" : "attention", event.eventId, event.sequence,
-        recovery ? "[A3ST] 故障恢复" : "[A3ST] 需要人工介入",
-        [`事件：${event.eventId}`, `原因：${event.reasonCode}`, `实例：${event.serverUuids.join(", ") || "主机"}`,
-          `模组：${event.modIds.join(", ") || "无"}`, `批次：${event.batchId ?? "无"}`, `时间：${event.updatedAt}`,
-          event.message, `建议：${event.suggestedAction}`, "确认已读不代表故障恢复。Service / 主机整体离线时无法自行发送邮件。"].join("\n"));
+      const kind = recovery ? "recovery" : "attention";
+      const subject = recovery ? "[A3ST] 故障恢复" : "[A3ST] 需要人工介入";
+      const text = [`事件：${event.eventId}`, `原因：${event.reasonCode}`, `实例：${event.serverUuids.join(", ") || "主机"}`,
+        `模组：${event.modIds.join(", ") || "无"}`, `批次：${event.batchId ?? "无"}`, `时间：${event.updatedAt}`,
+        event.message, `建议：${event.suggestedAction}`, "确认已读不代表故障恢复。Service / 主机整体离线时无法自行发送通知。"].join("\n");
+      if (settings.enabled) this.insertEmail(settings, kind, event.eventId, event.sequence, subject, text);
+      if (hooks.enabled) this.insertWebhooks(hooks, kind, event.eventId, event.sequence, subject, text);
     }
     return event;
   }
@@ -254,6 +263,64 @@ export class OperationsStore extends EventEmitter {
       delivery.nextAttemptAt = delay === undefined ? null : new Date(this.now() + delay * 60000).toISOString();
     }
     this.transaction(() => this.db.run("UPDATE ops_email SET state=?,next_attempt_at=?,payload=? WHERE id=?",
+      [delivery.state, delivery.nextAttemptAt, JSON.stringify(delivery), id]));
+  }
+  webhookSettings(): WebhookSettings {
+    const row = this.rows("SELECT payload FROM ops_settings WHERE key='webhooks'")[0];
+    return row ? validateWebhookSettings(JSON.parse(String(row.payload))) : structuredClone(DEFAULT_WEBHOOK_SETTINGS);
+  }
+  saveWebhookSettings(value: unknown): WebhookSettings {
+    const settings = validateWebhookSettings(value);
+    this.transaction(() => this.db.run("INSERT INTO ops_settings VALUES ('webhooks',?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload", [JSON.stringify(settings)]));
+    return settings;
+  }
+  private insertWebhooks(settings: WebhookSettings, notificationKind: WebhookDelivery["notificationKind"], eventId: string | null, sequence: number | null, subject: string, text: string, only?: string): WebhookDelivery[] {
+    const at = new Date(this.now()).toISOString();
+    const safeText = redactOperationText(text, this.secrets());
+    const result: WebhookDelivery[] = [];
+    for (const channel of settings.channels) {
+      if (only !== undefined && channel.name !== only) continue;
+      const delivery: WebhookDelivery = { id: randomUUID(), channel: channel.name, kind: channel.kind, chatId: channel.chatId, eventId, sequence,
+        notificationKind, state: "pending", attempts: 0, createdAt: at, nextAttemptAt: at, sentAt: null, lastError: null, subject, text: safeText };
+      this.db.run("INSERT INTO ops_webhook VALUES (?,?,?,?,?,?)", [delivery.id, channel.name, sequence, delivery.state, at, JSON.stringify(delivery)]);
+      result.push(delivery);
+    }
+    return result;
+  }
+  /** 管理员显式请求的测试消息；可指定单个通道，未指定则发往所有已配置通道。 */
+  enqueueTestWebhook(channel?: string): WebhookDelivery[] {
+    const settings = validateWebhookSettings(this.webhookSettings());
+    if (!settings.channels.length) throw new InvalidWebhookRequest("请先添加并保存至少一个通道");
+    if (channel !== undefined && !settings.channels.some((item) => item.name === channel)) throw new InvalidWebhookRequest("未找到该通道，请先保存设置");
+    return this.transaction(() => this.insertWebhooks(settings, "test", null, null, "[A3ST] 测试消息",
+      "这是一条由管理员明确请求的测试消息。默认仅通知需人工介入和故障恢复。Service / 主机整体离线时无法自行发送通知，请使用外部 Agent 监测查询失败。", channel));
+  }
+  webhookDeliveries(limit = 100): WebhookDelivery[] {
+    return this.rows("SELECT payload FROM ops_webhook ORDER BY rowid DESC LIMIT ?", [Math.min(100, Math.max(1, limit))]).map((row) => JSON.parse(String(row.payload)));
+  }
+  nextWebhook(): WebhookDelivery | null {
+    const settings = this.webhookSettings();
+    const rows = this.rows("SELECT payload FROM ops_webhook WHERE state='pending' AND next_attempt_at<=? ORDER BY rowid", [new Date(this.now()).toISOString()]);
+    for (const row of rows) {
+      const delivery: WebhookDelivery = JSON.parse(String(row.payload));
+      if (delivery.notificationKind === "test" || (settings.enabled && settings.channels.some((item) => item.name === delivery.channel))) return delivery;
+    }
+    return null;
+  }
+  settleWebhook(id: string, errorCode: string | null): void {
+    const row = this.rows("SELECT payload FROM ops_webhook WHERE id=? AND state='pending'", [id])[0];
+    if (!row) return;
+    const delivery: WebhookDelivery = JSON.parse(String(row.payload));
+    delivery.attempts++;
+    // 只存固定原因码，避免 URL / Token / 对端响应文本进入数据库。
+    delivery.lastError = errorCode === null ? null : (WEBHOOK_ERROR_CODES as readonly string[]).includes(errorCode) ? errorCode : "WEBHOOK_SEND_FAILED";
+    if (!errorCode) { delivery.state = "sent"; delivery.sentAt = new Date(this.now()).toISOString(); delivery.nextAttemptAt = null; }
+    else {
+      const delay = RETRY_MINUTES[delivery.attempts - 1];
+      delivery.state = delay === undefined ? "failed" : "pending";
+      delivery.nextAttemptAt = delay === undefined ? null : new Date(this.now() + delay * 60000).toISOString();
+    }
+    this.transaction(() => this.db.run("UPDATE ops_webhook SET state=?,next_attempt_at=?,payload=? WHERE id=?",
       [delivery.state, delivery.nextAttemptAt, JSON.stringify(delivery), id]));
   }
   discoveries(): MaintenanceDiscovery[] {

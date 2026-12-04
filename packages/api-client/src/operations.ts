@@ -63,3 +63,36 @@ export interface EmailDelivery {
   subject: string;
   text: string;
 }
+
+export type WebhookKind = "generic" | "discord" | "telegram" | "wecom";
+export interface WebhookChannel {
+  name: string;
+  kind: WebhookKind;
+  /** 仅 telegram 使用，其余留空。 */
+  chatId: string;
+}
+export interface WebhookSettings {
+  enabled: boolean;
+  channels: WebhookChannel[];
+}
+export interface WebhookSettingsData extends WebhookSettings {
+  secretConfigured: Record<string, boolean>;
+  secretEnvNames: Record<string, string>;
+}
+export interface WebhookDelivery {
+  id: string;
+  channel: string;
+  kind: WebhookKind;
+  chatId: string;
+  eventId: string | null;
+  sequence: number | null;
+  notificationKind: "attention" | "recovery" | "test";
+  state: "pending" | "sent" | "failed";
+  attempts: number;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  sentAt: string | null;
+  lastError: string | null;
+  subject: string;
+  text: string;
+}

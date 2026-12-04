@@ -12,6 +12,7 @@
 - 工程：引入 ESLint 9（`eslint.config.mjs`，typescript-eslint + vue essential），CI 与 `ci-local.ps1` 增加 `npm run lint`；清理 15 处未使用的导入/变量。规则聚焦缺陷与 Google 风格关键项（`eqeqeq`、`no-var`、`prefer-const`、控制语句花括号），不做全仓库格式化；受保护维护目录暂时豁免 `curly`（历史单行嵌套写法）。
 - 工程：覆盖率改为「棘轮」门槛（语句 76 / 分支 68 / 函数 83 / 行 77，原 90/80 门槛久未达标也未执行）并接入 CI（`npm run test:coverage`）；`session-store`、`origin`、`upload-safety` 单独要求 ≥90%，为 `session-store` 补 18 个用例（覆盖率 78% → 99%）。新增 `task-commands`（命令分发、维护命令拒绝路径、写配置/重启后续动作）、设置路由、`sync-state` 用例，`settings.ts`、`sync-state.ts` 加入单文件门槛。
 - 文档：v1 遗留文档 `architecture.md`、`vue-electron-client-plan.md` 归档至 `docs/archive/`；重写 `THIRD-PARTY-NOTICES.txt`（v2 依赖清单）；`monitoring-cpp-dll-build.md` 改为 v2 现状，并注明 DLL 仍向 v1 `MonitoringHost` 窗口发 `WM_COPYDATA`、v2 Service 无接收方（遗留可选组件）；新增 `DestinyServerMonitoring/README.md`。
+- 通知：新增 Webhook 通知通道（通用 JSON / Discord / Telegram / 企业微信群机器人），与 Email 共用「事件与队列同事务落盘、1/5/15/60 分钟重试、只存原因码」的可靠性模型。URL / Bot Token 只通过 `A3ST_WEBHOOK_<通道名>` 环境变量提供，API 拒绝带秘密的字段；默认仅 https、不跟随重定向、10 秒超时；Discord 禁用提及。新增 `GET/PUT /ops/notifications/webhooks`、`POST .../webhooks/test`、`GET .../webhooks/deliveries`，运维页新增 Webhook 面板，详见 [notifications.md](notifications.md)。
 
 ## [2.0.0-beta.2]
 

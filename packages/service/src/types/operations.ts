@@ -56,6 +56,46 @@ export interface EmailDelivery {
   text: string;
 }
 
+export type WebhookKind = "generic" | "discord" | "telegram" | "wecom";
+
+/** 通道配置只含非秘密字段；URL / Bot Token 只通过服务端环境变量提供。 */
+export interface WebhookChannel {
+  name: string;
+  kind: WebhookKind;
+  /** 仅 telegram 使用。 */
+  chatId: string;
+}
+
+export interface WebhookSettings {
+  enabled: boolean;
+  channels: WebhookChannel[];
+}
+
+export interface WebhookSettingsData extends WebhookSettings {
+  /** 通道名 → 服务端是否已配置对应环境变量。 */
+  secretConfigured: Record<string, boolean>;
+  /** 通道名 → 需要设置的环境变量名。 */
+  secretEnvNames: Record<string, string>;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  channel: string;
+  kind: WebhookKind;
+  chatId: string;
+  eventId: string | null;
+  sequence: number | null;
+  notificationKind: "attention" | "recovery" | "test";
+  state: "pending" | "sent" | "failed";
+  attempts: number;
+  createdAt: string;
+  nextAttemptAt: string | null;
+  sentAt: string | null;
+  lastError: string | null;
+  subject: string;
+  text: string;
+}
+
 export interface MaintenanceCheckpoint {
   id: string;
   state: string;

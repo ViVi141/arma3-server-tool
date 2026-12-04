@@ -33,7 +33,7 @@ describe("只读运维 API", () => {
     expect((await app.inject({ url: "/api/v1/servers/missing/health", headers: readHeaders })).statusCode).toBe(404);
     const maintenance = await app.inject({ url: "/api/v1/ops/maintenance/batch", headers: { "x-api-key": "unit-readonly-token" } });
     expect(maintenance.json().data.state).toBe("failed"); expect(maintenance.body).not.toContain("internal");
-    for (const url of ["/api/v1/servers", "/api/v1/servers/srv-1/config", "/api/v1/servers/srv-1/logs", "/api/v1/ops/notifications/settings", "/api/v1/ops/notifications/deliveries"]) {
+    for (const url of ["/api/v1/servers", "/api/v1/servers/srv-1/config", "/api/v1/servers/srv-1/logs", "/api/v1/ops/notifications/settings", "/api/v1/ops/notifications/deliveries", "/api/v1/ops/notifications/webhooks", "/api/v1/ops/notifications/webhooks/deliveries"]) {
       expect((await app.inject({ url, headers: readHeaders })).statusCode).toBe(403);
     }
     for (const method of ["POST", "PUT", "DELETE", "HEAD"] as const) {

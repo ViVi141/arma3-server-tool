@@ -249,6 +249,12 @@ function envExample() {
   "# A3ST_TRUST_PROXY=1",
   "# 可选：无 API_TOKEN 的本机模式下额外允许的 Host 主机名（逗号分隔，防 DNS 重绑定）",
   "# A3ST_ALLOWED_HOSTS=",
+  "# 可选：运维通知（详见 docs/notifications.md）。SMTP 密码与各 Webhook 通道的 URL / Bot Token 只放在这里。",
+  "# A3ST_SMTP_PASSWORD=",
+  "# 通道名 ops-discord 对应 A3ST_WEBHOOK_OPS_DISCORD（Discord/企业微信/通用为 URL，Telegram 为 Bot Token）",
+  "# A3ST_WEBHOOK_OPS_DISCORD=",
+  "# 仅受信任内网接收端才开启：允许 Webhook 使用 http",
+  "# A3ST_WEBHOOK_ALLOW_HTTP=1",
   "",
   ].join("\n");
 }

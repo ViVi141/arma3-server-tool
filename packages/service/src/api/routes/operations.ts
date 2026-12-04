@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import { ExpiredOperationsCursor, FutureOperationsCursor } from "../../operations/store.js";
+import { ExpiredOperationsCursor, FutureOperationsCursor, InvalidWebhookRequest } from "../../operations/store.js";
+import { InvalidWebhookSettings, webhookSecretEnvName } from "../../operations/webhook-settings.js";
+import type { WebhookSettingsData } from "../../types/operations.js";
 import { InvalidNotificationSettings } from "../../operations/notification-settings.js";
 import { envelope } from "./shared.js";
 import { InvalidMaintenanceRequest } from "../../maintenance/planner.js";
@@ -22,6 +24,39 @@ export function registerOperationsRoutes(app: FastifyInstance): void {
     try { return reply.status(202).send(envelope(true, app.operations.enqueueTestEmail(), null, "")); }
     catch (error) {
       if (error instanceof InvalidNotificationSettings) return reply.status(400).send(envelope(false, { message: error.message }, "INVALID_SETTINGS", ""));
+      throw error;
+    }
+  });
+  const webhookSettingsData = (): WebhookSettingsData => {
+    const settings = app.operations.webhookSettings();
+    const secretConfigured: Record<string, boolean> = {};
+    const secretEnvNames: Record<string, string> = {};
+    for (const channel of settings.channels) {
+      const envName = webhookSecretEnvName(channel.name);
+      secretEnvNames[channel.name] = envName;
+      secretConfigured[channel.name] = Boolean((process.env[envName] ?? "").trim());
+    }
+    return { ...settings, secretConfigured, secretEnvNames };
+  };
+  app.get("/ops/notifications/webhooks", async () => envelope(true, webhookSettingsData(), null, ""));
+  app.put("/ops/notifications/webhooks", async (req, reply) => {
+    try {
+      app.operations.saveWebhookSettings(req.body);
+      return envelope(true, webhookSettingsData(), null, "");
+    } catch (error) {
+      if (error instanceof InvalidWebhookSettings) return reply.status(400).send(envelope(false, { message: error.message }, "INVALID_SETTINGS", ""));
+      throw error;
+    }
+  });
+  app.get("/ops/notifications/webhooks/deliveries", async () => envelope(true, app.operations.webhookDeliveries(), null, ""));
+  app.post("/ops/notifications/webhooks/test", async (req, reply) => {
+    const body = req.body as { channel?: unknown } | null | undefined;
+    if (body && (typeof body !== "object" || Object.keys(body).some((key) => key !== "channel") || (body.channel !== undefined && typeof body.channel !== "string"))) {
+      return reply.status(400).send(envelope(false, { message: "测试请求只接受可选的 channel 字符串" }, "INVALID_SETTINGS", ""));
+    }
+    try { return reply.status(202).send(envelope(true, app.operations.enqueueTestWebhook(body?.channel as string | undefined), null, "")); }
+    catch (error) {
+      if (error instanceof InvalidWebhookSettings || error instanceof InvalidWebhookRequest) return reply.status(400).send(envelope(false, { message: error.message }, "INVALID_SETTINGS", ""));
       throw error;
     }
   });
