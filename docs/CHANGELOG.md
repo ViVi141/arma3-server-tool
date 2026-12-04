@@ -8,6 +8,7 @@
 - 安全：新增 `A3ST_TRUST_PROXY`（默认关闭）。默认按真实对端 IP 限流、不再采信客户端伪造的 `X-Forwarded-Proto`（登录 Cookie 的 `Secure` 仅依据真实协议或可信代理）；经反代部署时按文档开启，避免一人输错密码锁死所有用户。
 - 安全：Windows 桌面端首次启动自动生成随机 API Token（旧版无 Token 的 Service 会随之重启对齐，游戏服进程不受影响）；设置页留空保存不再把本机 Service 置为无鉴权。
 - 测试：新增 `app.origin-hardening.test.ts`、`trust-proxy.test.ts`，扩充 `origin.test.ts`。
+- 配置校验：`PUT/PATCH /servers/:uuid/config` 在写 cfg 与落库前做结构校验（`config/validate.ts`）。越界端口、对象冒充字符串、超长字段、含 NUL 的路径、非法模组 ID/任务等返回 `400 INVALID_CONFIG`（`data.issues` 给出字段路径，`data.message` 为摘要），请求体不是对象时不再 500。仅校验已知字段，未知字段放行；数值字段兼容旧配置里的数字字符串。
 - 工程：引入 ESLint 9（`eslint.config.mjs`，typescript-eslint + vue essential），CI 与 `ci-local.ps1` 增加 `npm run lint`；清理 15 处未使用的导入/变量。规则聚焦缺陷与 Google 风格关键项（`eqeqeq`、`no-var`、`prefer-const`、控制语句花括号），不做全仓库格式化；受保护维护目录暂时豁免 `curly`（历史单行嵌套写法）。
 - 工程：覆盖率改为「棘轮」门槛（语句 74 / 分支 65 / 函数 82 / 行 75，原 90/80 门槛久未达标也未执行）并接入 CI（`npm run test:coverage`）；`session-store`、`origin`、`upload-safety` 单独要求 ≥90%，为 `session-store` 补 18 个用例（覆盖率 78% → 99%）。
 

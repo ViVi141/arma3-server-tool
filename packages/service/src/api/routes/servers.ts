@@ -1,6 +1,7 @@
 import { maybeAutoSnapshot } from "../../config/auto-snapshot.js";
 import { writeAll, serverCfgExists, getServerExecutablePath, CONFIG_FOLDER } from "../../config/game-config-writer.js";
 import { evaluateSyncState } from "../../config/sync-state.js";
+import { summarizeConfigIssues, validateConfigPackage } from "../../config/validate.js";
 import { runFullDiagnostics } from "../../diagnostics/service.js";
 import { scanModsForConfig } from "../../mods/mod-config-sync.js";
 import { collectModPaths, isModDirectory } from "../../mods/paths.js";
@@ -88,6 +89,16 @@ export function registerServersRoutes(app: FastifyInstance): void {
   app.put("/servers/:uuid/config", async (req, reply) => {
     const { uuid } = req.params as { uuid: string };
     const body = req.body as Record<string, unknown>;
+    const issues = validateConfigPackage(body);
+    if (issues.length > 0) {
+      reply.status(400);
+      return envelope(
+        false,
+        { message: summarizeConfigIssues(issues), issues },
+        "INVALID_CONFIG",
+        uuid
+      );
+    }
     try {
       const sanitized = sanitizeImportedProcessId(
         uuid,
@@ -141,6 +152,16 @@ export function registerServersRoutes(app: FastifyInstance): void {
       return envelope(false, null, "NOT_FOUND", uuid);
     }
     const patch = req.body as Record<string, unknown>;
+    const issues = validateConfigPackage(patch);
+    if (issues.length > 0) {
+      reply.status(400);
+      return envelope(
+        false,
+        { message: summarizeConfigIssues(issues), issues },
+        "INVALID_CONFIG",
+        uuid
+      );
+    }
     const modsPatch = patch.mods;
     if (modsPatch && typeof modsPatch === "object" && !Array.isArray(modsPatch)) {
       const localMods = (modsPatch as { localMods?: unknown }).localMods;

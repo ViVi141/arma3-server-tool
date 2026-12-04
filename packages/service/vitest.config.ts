@@ -35,7 +35,7 @@ export default defineConfig({
       ],
       thresholds: {
         statements: 74,
-        branches: 65,
+        branches: 66,
         functions: 82,
         lines: 75,
         // 鉴权 / 来源校验 / 上传安全属于安全边界，单独要求更高覆盖。
