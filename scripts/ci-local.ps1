@@ -37,7 +37,9 @@ if ($forceInstall -or -not $hasNodeModules) {
     Write-Host "==> Install dependencies (skipped, node_modules present; set A3ST_FORCE_NPM_CI=1 to reinstall)" -ForegroundColor DarkGray
 }
 Invoke-Step "TypeScript check" { npm run typecheck }
+Invoke-Step "Lint" { npm run lint }
 Invoke-Step "Run tests" { npm test }
+Invoke-Step "Coverage gate" { npm run test:coverage }
 Invoke-Step "Build service" { npm run build:service }
 Invoke-Step "Build web" { npm run build:web }
 

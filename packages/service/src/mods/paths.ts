@@ -5,7 +5,7 @@ import type { ServerConfigPackage } from "../types/config.js";
 import { resolveModPaths } from "./enabler.js";
 import type { ModScanPathEntry } from "./scan-path-store.js";
 import { ensureWorkshopContentDirectory } from "../settings/steamcmd-settings.js";
-import { expandUserPath, resolveConfiguredPath } from "../util/user-path.js";
+import { resolveConfiguredPath } from "../util/user-path.js";
 
 export { expandUserPath } from "../util/user-path.js";
 

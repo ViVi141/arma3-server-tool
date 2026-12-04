@@ -10,7 +10,7 @@
     "build:mobile": "vue-tsc --noEmit && vite build --mode mobile --outDir ../../apps/mobile/www --emptyOutDir",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "echo ok",
+    "lint": "eslint .",
     "clean": "node ../../scripts/clean.mjs dist"
   },
   "dependencies": {

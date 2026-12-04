@@ -23,7 +23,10 @@
     "build:service": "npm -w @a3st/service run build",
     "build:all": "npm run build:service && npm run build:web",
     "pack:linux": "npm run build:service && npm run build:web:service && node scripts/pack-linux.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "npm -w @a3st/service run test",
+    "test:coverage": "npm -w @a3st/service run test:coverage",
     "test:e2e": "powershell -ExecutionPolicy Bypass -File scripts/ci-e2e.ps1",
     "smoke:desktop": "powershell -ExecutionPolicy Bypass -File scripts/smoke-desktop-unpacked.ps1",
     "zip:desktop": "powershell -ExecutionPolicy Bypass -File scripts/zip-desktop-unpacked.ps1",
@@ -51,5 +54,11 @@
         "glob": "14.0.6"
       }
     }
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-plugin-vue": "^9.33.0",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

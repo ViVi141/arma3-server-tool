@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { runPreflightChecks } from "./checker.js";
-import type { ServerConfigPackage } from "../types/config.js";
-
 describe("runPreflightChecks", () => {
   it("reports missing server directory as error", () => {
     const result = runPreflightChecks("uuid-1", {

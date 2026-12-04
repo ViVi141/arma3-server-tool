@@ -8,7 +8,7 @@ import { closeAllRconSessions } from "../rcon/session.js";
 
 // We need the decorated service instances. For integration tests,
 // create a minimal Fastify instance with mock services.
-import { processManager, ProcessManager } from "../process/manager.js";
+import { processManager } from "../process/manager.js";
 import { ConfigStore } from "../config/store.js";
 import { ConfigSnapshotStore } from "../config/snapshot.js";
 import { SteamCmdManager } from "../steamcmd/manager.js";

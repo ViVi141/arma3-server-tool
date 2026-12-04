@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { Cron } from "croner";
 import { Scheduler } from "./cron.js";
 
 describe("Scheduler", () => {

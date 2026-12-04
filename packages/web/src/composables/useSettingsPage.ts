@@ -4,7 +4,7 @@ import { useConnectionsStore } from "@/stores/connections";
 import { applyDefaults } from "@/utils/defaults";
 import { CONFIG_EDITOR_KEY, useConfigEditorRegistration } from "./configEditor";
 import { DEFAULTS } from "@/utils/defaults";
-import { cloneDefaultValue, defaultLabelOf, defaultValueOf, isBooleanLike } from "@/config/server-defaults";
+import { cloneDefaultValue, defaultValueOf, isBooleanLike } from "@/config/server-defaults";
 
 export interface SettingsDefaultsContext {
   defaultLabel: (path: string) => string;

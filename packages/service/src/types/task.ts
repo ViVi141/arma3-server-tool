@@ -1,5 +1,3 @@
-import type { RconCommandType } from "./rcon.js";
-
 export type TaskAction =
   | "status"
   | "start"

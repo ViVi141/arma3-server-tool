@@ -39,9 +39,8 @@ describe("ConfigSnapshotStore", () => {
 
   it("lists multiple snapshots newest first", () => {
     store.save("uuid-1", { formatVersion: 2 });
-    const id1 = snapshot.create("uuid-1", "first");
-    // Small delay to ensure different timestamps
-    const id2 = snapshot.create("uuid-1", "second");
+    snapshot.create("uuid-1", "first");
+    snapshot.create("uuid-1", "second");
 
     const list = snapshot.list("uuid-1");
     expect(list).toHaveLength(2);

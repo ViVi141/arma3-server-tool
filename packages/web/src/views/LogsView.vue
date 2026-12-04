@@ -26,7 +26,6 @@ const errorMsg = ref("");
 const logDir = ref("");
 const searchedDirs = ref<{ path: string; exists: boolean; note: string }[]>([]);
 const noLogs = ref(false);
-const diagOpen = ref(false);
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 function formatLogLabel(file: LogFileEntry): string {

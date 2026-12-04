@@ -196,7 +196,7 @@ function tryFormatAsServerRelativeToken(serverDir: string, fullPath: string): st
       return "";
     }
 
-    let folderName = segments[0];
+    const folderName = segments[0];
     if (folderName.startsWith("@")) {
       return folderName;
     }

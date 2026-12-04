@@ -10,6 +10,10 @@ end_of_line = crlf
 [*.{cs,csproj,props,sln,md,yml,yaml,json}]
 indent_size = 4
 
+# TypeScript / Vue / 脚本：Google 风格 2 空格缩进
+[*.{ts,mts,cts,js,mjs,cjs,vue}]
+indent_size = 2
+
 [*.md]
 trim_trailing_whitespace = false
 

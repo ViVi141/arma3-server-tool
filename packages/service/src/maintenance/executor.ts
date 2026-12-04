@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { OperationsStore, type OperationNotice } from "../operations/store.js";
+import { OperationsStore } from "../operations/store.js";
 import type { MaintenanceCheckpoint, OperationEventInput, OperationEventType } from "../types/operations.js";
 import type { MaintenanceDiscovery } from "../types/maintenance.js";
 import { MaintenanceSteamError, type MaintenanceSteamSession } from "../steamcmd/manager.js";

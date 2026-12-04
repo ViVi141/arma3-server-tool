@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
-import { processManager, ProcessManager } from "./process/index.js";
+import { processManager } from "./process/index.js";
 import { ConfigStore } from "./config/index.js";
 import { ConfigSnapshotStore } from "./config/snapshot.js";
 import { SteamCmdManager } from "./steamcmd/index.js";

@@ -19,9 +19,11 @@ powershell -ExecutionPolicy Bypass -File scripts/ci-local.ps1
 
 1. `npm ci`
 2. `npm run typecheck`
-3. `npm test`
-4. `npm run build:service`
-5. `npm run build:web`
+3. `npm run lint`
+4. `npm test`
+5. `npm run test:coverage`（覆盖率棘轮，仅 Node 24 矩阵项）
+6. `npm run build:service`
+7. `npm run build:web`
 
 ## 失败时
 

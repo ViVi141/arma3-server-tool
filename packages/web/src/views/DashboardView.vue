@@ -5,7 +5,7 @@ import ServerHealthPanel from "@/components/dashboard/ServerHealthPanel.vue";
 import DashboardDeployTrack from "@/components/dashboard/DashboardDeployTrack.vue";
 import M3Icon from "@/components/M3Icon.vue";
 import { UI_COPY } from "@/constants/uiCopy";
-import { ref, onMounted, onUnmounted, computed } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { useRouter } from "vue-router";
 import { useConnectionsStore } from "@/stores/connections";
 import type { ServerStatus, DashboardData } from "@a3st/api-client";
@@ -84,8 +84,6 @@ async function loadStatus() {
     emit("refresh-shell-status");
   }
 }
-
-const isRunning = computed(() => status.value?.isRunning === true);
 
 function onlineText(): string {
   if (!status.value?.isRunning) {

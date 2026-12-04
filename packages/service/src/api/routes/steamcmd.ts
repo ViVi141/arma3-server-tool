@@ -3,7 +3,6 @@ import { applySteamCmdSettings } from "../../settings/apply-steamcmd-settings.js
 import { toSteamCmdSettingsView } from "../../settings/steamcmd-settings.js";
 import { fetchWorkshopModDetails } from "../../steamcmd/workshop-api.js";
 import { resolveConfiguredPath } from "../../util/user-path.js";
-import * as path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { envelope, parsePositiveInt } from "./shared.js";
 

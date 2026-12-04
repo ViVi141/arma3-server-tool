@@ -1,12 +1,8 @@
 import * as fs from "node:fs";
-import * as path from "node:path";
 import type { ServerConfigPackage } from "../types/config.js";
 import type { ModMeta } from "../types/mods.js";
-import { runPreflightChecks, type PreflightIssue } from "../preflight/checker.js";
-import {
-  buildStartCommandLine,
-  getServerExecutablePath,
-} from "../config/game-config-writer.js";
+import { runPreflightChecks } from "../preflight/checker.js";
+import { buildStartCommandLine } from "../config/game-config-writer.js";
 import { collectModPaths } from "../mods/paths.js";
 import { getServerKeysDirectory } from "../mods/bikey-service.js";
 import type { FastifyInstance } from "fastify";

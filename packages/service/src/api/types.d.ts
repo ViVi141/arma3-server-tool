@@ -1,4 +1,3 @@
-import type { FastifyInstance } from "fastify";
 import type { ConfigStore } from "../config/store.js";
 import type { ConfigSnapshotStore } from "../config/snapshot.js";
 import type { ProcessManager } from "../process/manager.js";

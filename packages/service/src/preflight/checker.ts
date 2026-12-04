@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as path from "node:path";
 import { getServerKeysDirectory } from "../mods/bikey-service.js";
 import { execFileSync } from "node:child_process";
 import type { ServerConfigPackage } from "../types/config.js";

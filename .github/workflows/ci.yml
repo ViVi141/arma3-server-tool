@@ -33,8 +33,16 @@ jobs:
       - name: TypeScript Check
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       - name: Run Tests
         run: npm test
+
+      # 覆盖率棘轮：全局门槛 + 安全模块（会话/来源/上传）单独门槛，见 packages/service/vitest.config.ts
+      - name: Coverage gate
+        if: matrix.node-version == 24
+        run: npm run test:coverage
 
       - name: Build Service
         run: npm run build:service
