@@ -3,7 +3,7 @@
 > 版本：1.3 · 2026-05-22  
 > 前置：阶段 4 功能对齐完成；阶段 A 仓库清理（移除 `packages/`、`bin/` 误跟踪）已完成或已提交。  
 > **实施顺序**：**阶段 7（本计划）→ 阶段 5（开源 Release）**；首版公开发布以 **net10** 为基线。  
-> 关联：[refactoring-plan.md](refactoring-plan.md) · [architecture.md](architecture.md)
+> 关联：[refactoring-plan.md](refactoring-plan.md) · [architecture-v1.md](architecture-v1.md)
 
 ---
 

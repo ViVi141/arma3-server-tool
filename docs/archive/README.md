@@ -20,6 +20,8 @@
 | [net10-migration-plan.md](net10-migration-plan.md) | .NET 10 迁移 |
 | [product-roadmap.md](product-roadmap.md) | v1.0 前后 backlog |
 | [ux-optimization-backlog.md](ux-optimization-backlog.md) | v1.1 UX（含已废弃的「cfg 三态」设计） |
+| [architecture-v1.md](architecture-v1.md) | v1 C# 解决方案分层（v2 见 [../architecture-v2.md](../architecture-v2.md)） |
+| [vue-electron-client-plan.md](vue-electron-client-plan.md) | Vue + Electron 早期改造计划（已落地为 v2 TS 栈） |
 
 ---
 

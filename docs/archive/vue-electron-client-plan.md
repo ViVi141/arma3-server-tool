@@ -4,7 +4,7 @@
 > 更新日期：2026-06-12  
 > 状态：**部分已落地** — v2 已实现 Vue 3 + Electron + **Node** `@a3st/service`（非本文原计划的 .NET 被控服务）  
 > 当前用户文档：[v2-quickstart.md](v2-quickstart.md) · [config-workflow.md](config-workflow.md#v2-web-界面对照)  
-> 关联：[architecture.md](architecture.md) · [agent-channels.md](agent-channels.md)
+> 关联：[architecture-v1.md](architecture-v1.md) · [agent-channels.md](agent-channels.md)
 
 本文档为 **早期改造计划**（WinForms → Vue + 被控服务）。下文目标架构与仓库结构仍作历史参考；实现细节以 v2 TypeScript monorepo 为准。
 

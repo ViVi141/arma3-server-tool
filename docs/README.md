@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File scripts/ci-local.ps1
 | 文档 | 说明 |
 |------|------|
 | [first-server-guide.md](first-server-guide.md) | 从零开服（**文首已补充 v2 路径**） |
-| [architecture.md](architecture.md) | C# 解决方案分层（**v1**；v2 见 [v2-quickstart.md](v2-quickstart.md)） |
+| [archive/architecture-v1.md](archive/architecture-v1.md) | C# 解决方案分层（**v1 归档**；v2 见 [architecture-v2.md](architecture-v2.md)） |
 | [known-issues.md](known-issues.md) | 已知问题 |
 | [archive/releases/](archive/releases/) | 历史发版清单 |
 
@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts/ci-local.ps1
 
 | 文档 | 说明 |
 |------|------|
-| [vue-electron-client-plan.md](vue-electron-client-plan.md) | 早期改造计划（**部分已落地为 v2 TS 栈**） |
+| [archive/vue-electron-client-plan.md](archive/vue-electron-client-plan.md) | 早期改造计划（**部分已落地为 v2 TS 栈**，已归档） |
 | [CHANGELOG.md](CHANGELOG.md) | 版本变更（含 v2.0.0-beta） |
 | [archive/README.md](archive/README.md) | 历史文档索引 |
 
@@ -72,7 +72,7 @@ docs/
 ├── v2-quickstart.md          # v2 快速开始
 ├── CHANGELOG.md
 ├── config-workflow.md
-├── architecture.md           # v1 架构
+├── architecture-v2.md        # v2 架构
 ├── first-server-guide.md
 ├── agent-*.md
 ├── openclaw-integration.md

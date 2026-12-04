@@ -1,6 +1,6 @@
 # 配置保存、应用与同步（v1.6+）
 
-> 工具配置（A3ST）与游戏目录 cfg **分离**。本文为主说明；架构见 [architecture.md](architecture.md)，开服步骤见 [first-server-guide.md](first-server-guide.md)。
+> 工具配置（A3ST）与游戏目录 cfg **分离**。本文为主说明；架构见 [architecture-v2.md](architecture-v2.md)，开服步骤见 [first-server-guide.md](first-server-guide.md)。
 
 ## v2 Web 界面对照
 

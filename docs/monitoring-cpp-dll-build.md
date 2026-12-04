@@ -1,11 +1,22 @@
-# DestinyServerMonitoring 原生 DLL 构建说明
+# DestinyServerMonitoring 原生 DLL 说明
 
-> 关联：[architecture.md](architecture.md) · [README.md](README.md)
+> 关联：[architecture-v2.md](architecture-v2.md) · [README.md](README.md)  
+> 更新：2026-12（对齐 v2 TypeScript 主线）
 
-Arma 3 专用服务器通过 **C++ 扩展 DLL** 将 FPS、在线人数、击杀等数据写入工具目录，由 `Arma3ServerTools.MonitoringHost` 入库 SQLite。  
-本仓库中的 C# 监控宿主与 WinForms 统计页**不依赖**该 DLL 即可编译运行；但若要在游戏内采集数据，仍需构建并部署原生 DLL。
+`DestinyServerMonitoring/` 是一个 Arma 3 **RVExtension**（C# + DllExport，输出原生 DLL），由 `mod/@a3st_monitor` 里的 SQF 通过 `callExtension` 调用，用来把游戏内的统计数据（对象数量、FPS、玩家击杀/死亡、上下线）送出游戏进程。
 
-## 目录位置
+## v2 现状（请先读这一节）
+
+| 项 | 状态 |
+|---|---|
+| DLL 构建 | 仅 Windows + Visual Studio，**不在 CI 中构建**，仓库不含预编译 DLL |
+| DLL → 工具的传输 | 仍是 v1 机制：`FindWindow("A3-Arma3ServerTools-ProcessCommunicationModule")` + `WM_COPYDATA`。该窗口属于 v1 的 `MonitoringHost`，**v2 Node Service 没有这个窗口**，所以 DLL 发出的数据目前无人接收 |
+| Service 侧入口 | `POST /api/v1/servers/:uuid/monitoring/ingest`（`{ "message": "<原 SQF 消息>" }`）已实现，解析 `ObjectManipulationNum` 与 `PlayerInfo`，但没有任何组件调用它 |
+| 当前实际可用的统计 | Service 定时通过 RCon 采集在线人数/玩家（`POST /monitoring/collect`），FPS 与在线人数另见独立健康模组 `@a3st_health`（未压缩 PBO 心跳 + RPT 增量读取，见 CHANGELOG） |
+
+结论：**在 v2 中启用监控不依赖这个 DLL**；它是遗留可选组件。保留源码是因为 SQF 侧与消息格式仍在使用。若要让 DLL 重新工作，需要把 `ArmaMonitoringService.cs` 里的 `SendMessage` 改为向 Service 的 `/monitoring/ingest` 发 HTTP 请求（需要带 `API_TOKEN`，并在 DLL 内配置服务地址），这一改动尚未做，也需要在 Windows 上实机验证。
+
+## 目录
 
 ```
 DestinyServerMonitoring/
@@ -13,76 +24,33 @@ DestinyServerMonitoring/
   DestinyServerMonitoring/
     DestinyServerMonitoring.csproj   # C# + DllExport，输出原生 DLL
     ArmaMonitoringService.cs
+mod/@a3st_monitor/                    # SQF 侧，写入游戏配置时按需部署
 ```
 
-## 环境要求
+## 构建步骤（Windows，可选）
 
 | 组件 | 说明 |
 |------|------|
 | Visual Studio 2022 | 含「使用 C++ 的桌面开发」工作负载 |
 | .NET Framework 4.x 目标 | 项目为 legacy `DestinyServerMonitoring.csproj` |
-| NuGet `UnmanagedExports` | 已在 `packages/` 中引用，用于导出 `DllExport` |
-
-## 构建步骤（Windows）
+| NuGet `UnmanagedExports` | 用于导出 `DllExport`（`packages.config`） |
 
 1. 用 Visual Studio 打开 `DestinyServerMonitoring/DestinyServerMonitoring.sln`。
-2. 选择配置 **Release**，平台 **x64**（与 64 位专用服务器一致）。
-3. 生成解决方案。
-4. 在输出目录（通常为 `DestinyServerMonitoring/DestinyServerMonitoring/bin/x64/Release/`）找到生成的 **DestinyServerMonitoring.dll**。
-5. 将 DLL 复制到专用服务器根目录或任务配置的 `@Arma3ServerTools` 扩展路径（参见 [first-server-guide.md](first-server-guide.md)）。
+2. 配置选 **Release**，平台选 **x64**（与 64 位专用服务器一致）。
+3. 生成后在 `DestinyServerMonitoring/DestinyServerMonitoring/bin/x64/Release/` 找到 DLL，重命名为 `DestinyServerMonitoring_x64.dll`。
+4. 放到 Service 能找到的位置之一：`<Service 工作目录>/monitoring-server/` 或 `<数据目录>/bundled/monitoring-server/`。启用监控并执行「写入游戏配置」时，Service 会把它复制到服务器根目录（见 `packages/service/src/monitoring/deployment.ts`）。
 
-## 与 .NET 工具的关系
+## 部署逻辑
 
-```mermaid
-flowchart LR
-    A[Arma3 专用服务器] -->|加载| B[DestinyServerMonitoring.dll]
-    B -->|命名管道 / 文件| C[MonitoringHost.exe]
-    C -->|SQLite| D[a3st_statistics.db]
-    D --> E[WinForms 统计 Tab / 图表 / 导出]
-```
+`deployMonitoringIfEnabled`（`monitoring.enabled` 或 `monitoring.modEnabled` 为真时）会：
 
-- **MonitoringHost** 由 WinForms 主程序在启动时自动拉起（见 `MonitoringHostLauncher`）。
-- **统计图表、CSV、HTML 日报** 读取同一 SQLite 数据库，无需重新编译 C++ 即可使用已有数据。
-
-## CI 说明
-
-当前 GitHub Actions（`.github/workflows/ci.yml`）仅执行：
-
-- `dotnet restore / build / test`（`Arma3ServerTools.sln`）
-
-**不包含** C++ / DllExport 项目的自动构建，原因：
-
-1. 构建依赖 Visual Studio + legacy .NET Framework 工具链，与 Linux/macOS runner 不兼容。
-2. 原生 DLL 为可选部署物，不影响 Core / Application 单元测试。
-
-若需在 CI 中产出 DLL，可在 `windows-latest` runner 上增加独立 job，例如：
-
-```yaml
-  build-monitoring-dll:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build DestinyServerMonitoring
-        run: msbuild DestinyServerMonitoring/DestinyServerMonitoring.sln /p:Configuration=Release /p:Platform=x64
-      - name: Upload DLL artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: DestinyServerMonitoring-x64
-          path: DestinyServerMonitoring/**/bin/x64/Release/*.dll
-```
-
-（需 runner 预装 MSBuild 与对应 .NET Framework 目标包。）
-
-## 验证
-
-1. 启动已部署 DLL 的专用服务器，并开启配置中的监控服务。
-2. 在工具 **统计** Tab 点击「刷新统计」，应能看到战斗统计与服务器快照。
-3. **趋势图表** Tab 应显示 FPS / 在线曲线（需有足够快照数据）。
+- 把 `mod/@a3st_monitor` 复制到服务器目录；
+- 找到 `DestinyServerMonitoring_x64.dll` 时一并复制，找不到只给出提示，不阻断写入。
 
 ## 故障排查
 
 | 现象 | 可能原因 |
 |------|----------|
-| 数据库始终为空 | MonitoringHost 未启动、DLL 未加载、或 `EnableMonitoringService` 未勾选 |
-| 仅有玩家库无快照 | RCon 有连接但 DLL 未注入；检查服务器目录与扩展配置 |
-| 图表为空 | 快照不足或时间戳为 0；运行一段时间后重试 |
+| 统计页没有 FPS | 未部署 DLL，或（v2 现状）DLL 的传输窗口不存在；改用健康模组的 FPS |
+| 写入配置提示「未找到 DLL」 | DLL 不在上述搜索路径；监控模组本身已部署，不影响其他功能 |
+| `callExtension` 返回空 | 未加载 `@a3st_monitor`，或 DLL 位数与服务器不一致 |

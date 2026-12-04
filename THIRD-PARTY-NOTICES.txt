@@ -1,42 +1,68 @@
 Arma3 Server Tools — Third-Party Notices
 =========================================
 
-This file lists third-party software included in or used by Arma3 Server Tools
-(v1.2.0). See LICENSE for the Apache 2.0 license governing this project itself.
+This file lists the third-party software shipped with or used by Arma3 Server
+Tools v2 (TypeScript monorepo). See LICENSE for the Apache 2.0 license that
+governs this project itself. Versions below are the ones resolved in
+package-lock.json at the time of writing; the lock file is authoritative.
 
-NuGet dependencies (main application)
--------------------------------------
+Service runtime (packages/service) — bundled in the desktop installer and the Linux package
+--------------------------------------------------------------------------------------------
 
-- AntdUI 2.3.14 — UI components (see package license on NuGet)
-- ScottPlot 5.1.58 — MIT License (https://github.com/ScottPlot/ScottPlot)
-- ScottPlot.WinForms 5.1.58 — MIT License
-- SkiaSharp / HarfBuzzSharp — MIT (transitive via ScottPlot)
-- Microsoft.Data.Sqlite 9.0.0 — MIT (https://github.com/dotnet/efcore)
-- Quartz 3.15.0 — Apache License 2.0 (https://www.quartz-scheduler.net/)
-- Newtonsoft.Json 13.0.4 — MIT (https://github.com/JamesNK/Newtonsoft.Json)
-- System.Management 9.0.0 — MIT (.NET runtime libraries)
+- fastify 5.x           — MIT   (https://github.com/fastify/fastify)
+- @fastify/cors 10.x    — MIT
+- @fastify/multipart 9.x — MIT
+- croner 9.x            — MIT   (https://github.com/Hexagon/croner)
+- nodemailer 10.x       — MIT-0 (https://github.com/nodemailer/nodemailer)
+- sql.js 1.x            — MIT   (https://github.com/sql-js/sql.js)
+- undici 6.x            — MIT   (https://github.com/nodejs/undici)
 
-Embedded source (vendored in repository)
-----------------------------------------
+Web console (packages/web) — bundled into the static UI
+--------------------------------------------------------
 
-- BytexDigital.BattlEye.Rcon — BattlEye RCon client (src/Arma3ServerTools.Core/BattlEye/)
-  Original author namespace retained; used under project Apache 2.0 distribution.
+- vue 3.x               — MIT
+- vue-router 4.x        — MIT
+- pinia 2.x             — MIT
+- element-plus 2.x      — MIT
+- @element-plus/icons-vue 2.x — MIT
+- chart.js 4.x          — MIT
+- vue-chartjs 5.x       — MIT
+- croner 9.x            — MIT   (client-side cron validation)
+- esbuild 0.25.x        — MIT
 
-Optional / separate build (not in main Release zip)
----------------------------------------------------
+Desktop shell (apps/desktop) and Android shell (apps/mobile)
+-------------------------------------------------------------
 
-- Arma3 Server Monitoring — C++ server extension DLL (`DestinyServerMonitoring/` 源码目录，输出 `DestinyServerMonitoring.dll`)
-  Build separately; see docs/monitoring-cpp-dll-build.md
+- Electron              — MIT   (https://github.com/electron/electron; includes Chromium and Node.js,
+                                 see the license files shipped inside the Electron distribution)
+- electron-builder      — MIT   (build-time only, not shipped)
+- @capacitor/core, @capacitor/android 7.x — MIT
 
-Runtime requirements
---------------------
+Build and quality tooling (not shipped)
+---------------------------------------
 
-- .NET 10 Desktop Runtime (framework-dependent publish), or use self-contained build
-- Windows x64
-- Arma 3 Dedicated Server (Steam AppID 233780) — separate from this tool
+- TypeScript, vite, vitest, vue-tsc, ESLint, typescript-eslint, eslint-plugin-vue,
+  @playwright/test — MIT or Apache-2.0 (see each package)
+
+Vendored / separately built components
+--------------------------------------
+
+- DestinyServerMonitoring/ — C# Arma 3 server extension (RVExtension) source. It is built
+  separately into DestinyServerMonitoring_x64.dll and deployed next to the dedicated server
+  when monitoring is enabled. Not part of the npm build. See DestinyServerMonitoring/README.md.
+- mod/@a3st_monitor — SQF monitoring addon deployed to the server when monitoring is enabled.
+- The BattlEye RCon (v2) client in packages/service/src/rcon is an independent TypeScript
+  implementation of the public protocol specification.
+
+External services and requirements
+----------------------------------
+
+- SteamCMD (Valve) is downloaded at runtime by the user's machine; it is not redistributed.
+- Arma 3 Dedicated Server (Steam AppID 233780) is installed separately via SteamCMD.
+- Steam Web API / Steam Workshop are queried for mod metadata and updates.
 
 Trademarks
 ----------
 
 Arma 3 and BattlEye are trademarks of their respective owners. This project is
-not affiliated with Bohemia Interactive or BattlEye Innovations.
+not affiliated with Bohemia Interactive, Valve or BattlEye Innovations.

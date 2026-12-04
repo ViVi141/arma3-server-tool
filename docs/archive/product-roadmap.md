@@ -3,7 +3,7 @@
 > 文档版本：1.0  
 > 更新日期：2026-05-23（v1.1.0 发布）  
 > 状态：实施参考 / 产品 backlog  
-> 关联文档：[refactoring-plan.md](refactoring-plan.md) · [architecture.md](architecture.md) · [net10-migration-plan.md](net10-migration-plan.md)
+> 关联文档：[refactoring-plan.md](refactoring-plan.md) · [architecture-v1.md](architecture-v1.md) · [net10-migration-plan.md](net10-migration-plan.md)
 
 本文档是**面向 v1.0 公开发布及之后迭代**的完整任务清单，与 [refactoring-plan.md](refactoring-plan.md) 的分阶段架构计划互补：  
 后者侧重架构与迁移；**本文档侧重「还要做什么、优先级、验收标准」**。
@@ -285,7 +285,7 @@ flowchart TD
 
 | 变更类型 | 更新文档 |
 |----------|----------|
-| 新功能验收 | 本文档对应 ID 状态 + [architecture.md](architecture.md) |
+| 新功能验收 | 本文档对应 ID 状态 + [architecture-v1.md](architecture-v1.md) |
 | 架构 / 分层 | [refactoring-plan.md](refactoring-plan.md) |
 | TFM / 包 / CI | [net10-migration-plan.md](net10-migration-plan.md) |
 | 用户可见行为 | [README.md](../README.md) |

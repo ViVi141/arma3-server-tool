@@ -11,6 +11,7 @@
 - 配置校验：`PUT/PATCH /servers/:uuid/config` 在写 cfg 与落库前做结构校验（`config/validate.ts`）。越界端口、对象冒充字符串、超长字段、含 NUL 的路径、非法模组 ID/任务等返回 `400 INVALID_CONFIG`（`data.issues` 给出字段路径，`data.message` 为摘要），请求体不是对象时不再 500。仅校验已知字段，未知字段放行；数值字段兼容旧配置里的数字字符串。
 - 工程：引入 ESLint 9（`eslint.config.mjs`，typescript-eslint + vue essential），CI 与 `ci-local.ps1` 增加 `npm run lint`；清理 15 处未使用的导入/变量。规则聚焦缺陷与 Google 风格关键项（`eqeqeq`、`no-var`、`prefer-const`、控制语句花括号），不做全仓库格式化；受保护维护目录暂时豁免 `curly`（历史单行嵌套写法）。
 - 工程：覆盖率改为「棘轮」门槛（语句 74 / 分支 65 / 函数 82 / 行 75，原 90/80 门槛久未达标也未执行）并接入 CI（`npm run test:coverage`）；`session-store`、`origin`、`upload-safety` 单独要求 ≥90%，为 `session-store` 补 18 个用例（覆盖率 78% → 99%）。
+- 文档：v1 遗留文档 `architecture.md`、`vue-electron-client-plan.md` 归档至 `docs/archive/`；重写 `THIRD-PARTY-NOTICES.txt`（v2 依赖清单）；`monitoring-cpp-dll-build.md` 改为 v2 现状，并注明 DLL 仍向 v1 `MonitoringHost` 窗口发 `WM_COPYDATA`、v2 Service 无接收方（遗留可选组件）；新增 `DestinyServerMonitoring/README.md`。
 
 ## [2.0.0-beta.2]
 
