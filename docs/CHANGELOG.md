@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.3] - 2026-12-04
+
 - 安全：服务器可执行文件策略（`config/executable-policy.ts`）。`server.executable` 最终路径必须在 `serverDir` 内且文件名为 `arma3server*(.exe)`；保存配置返回 `400 INVALID_EXECUTABLE`，预检 / 启动 / 无头客户端 / `spawn` 前均拦截。`A3ST_ALLOW_CUSTOM_EXECUTABLE=1` 可关闭（安全自检新增 `CUSTOM_EXECUTABLE_ALLOWED` 告警）。
 
 - 安全：无鉴权的本机模式拒绝 `Origin: null`（沙箱 iframe / `data:` 页面）并不再返回对应 CORS 放行头；回环绑定时校验 `Host` 为回环主机名，阻断 DNS 重绑定（`403 HOST_NOT_ALLOWED`，可用 `A3ST_ALLOWED_HOSTS` 放行）。配置了 Token 后保持 Electron `file://` / Capacitor 兼容。
