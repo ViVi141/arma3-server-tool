@@ -77,6 +77,10 @@ describe("evaluateSecurityPosture", () => {
     expect(posture({ allowQueryToken: true })).toEqual(["QUERY_TOKEN_ENABLED"]);
   });
 
+  it("关闭可执行文件策略时告警", () => {
+    expect(posture({ allowCustomExecutable: true })).toEqual(["CUSTOM_EXECUTABLE_ALLOWED"]);
+  });
+
   it("结论中不包含 Token 原文", () => {
     const text = JSON.stringify(
       evaluateSecurityPosture({

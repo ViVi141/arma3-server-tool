@@ -32,11 +32,21 @@ Service 启动时会把自检结论写进日志（`[security:CODE]`），运维�
 | `PLAIN_HTTP_PUBLIC` | 警告 | 监听非回环地址且未声明反代：凭据以明文 HTTP 传输 |
 | `TRUST_PROXY_ALL` | 警告 | 监听非回环地址且 `A3ST_TRUST_PROXY=true`：端口若能被直连，`X-Forwarded-For` 可伪造 |
 | `QUERY_TOKEN_ENABLED` | 警告 | 开启了 `A3ST_ALLOW_QUERY_TOKEN` |
+| `CUSTOM_EXECUTABLE_ALLOWED` | 警告 | 开启了 `A3ST_ALLOW_CUSTOM_EXECUTABLE`，可执行文件不再受限 |
 | `AUTH_NONE_LOCAL` | 提示 | 本机无鉴权模式 |
 
 ### URL 中的 `?token=` 默认禁用
 
 URL 里的 Token 会进入反代日志、浏览器历史和 Referer，因此默认拒绝：即使 Token 正确，也返回 `401 QUERY_TOKEN_DISABLED`。请改用 `Authorization: Bearer`；浏览器的 SSE 使用一次性票据，不受影响。仅为兼容旧脚本，才设置 `A3ST_ALLOW_QUERY_TOKEN=1`（自检会持续告警）。
+
+### 服务器可执行文件策略
+
+`server.executable` 决定 Service 以什么程序启动游戏服，是拿到管理凭据后最直接的"远程代码执行"入口。因此默认强制：
+
+- 最终路径（解析符号链接 / 目录联接后）必须位于该实例的 `serverDir` 之内；
+- 文件名必须匹配 `arma3server*`（仅字母、数字、`_`、`-`），扩展名只能是 `.exe` 或无扩展名——`cmd.exe`、`powershell.exe`、`.bat`、`.ps1`、`.sh` 等一律拒绝。
+
+策略在三处生效：保存配置（`PUT/PATCH` 返回 `400 INVALID_EXECUTABLE`，仅当 `executable` 值发生变化时检查，避免旧配置被无关编辑锁死）、启动前预检与启动流程（含无头客户端、维护启动）、进程管理器的 `spawn` 前最后一道闸。留空或使用 `arma3server_x64.exe` 等默认名不受影响。确需自定义程序时，在服务端设置 `A3ST_ALLOW_CUSTOM_EXECUTABLE=1` 整体关闭该策略（自检会以 `CUSTOM_EXECUTABLE_ALLOWED` 持续告警）。
 
 ### 管理审计（`GET /api/v1/audit?limit=100`）
 

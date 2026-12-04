@@ -143,20 +143,40 @@ describe("审计与安全告警", () => {
     await app.inject({ method: "PATCH", url: `/api/v1/servers/${uuid}/config`, headers: admin, payload: { basic: { maxPlayers: 20 } } });
     expect(securityNotices()).toHaveLength(0);
 
-    const patch = await app.inject({ method: "PATCH", url: `/api/v1/servers/${uuid}/config`, headers: admin, payload: { server: { executable: "evil.exe" } } });
+    const patch = await app.inject({ method: "PATCH", url: `/api/v1/servers/${uuid}/config`, headers: admin, payload: { server: { executable: "arma3server_alt.exe" } } });
     expect(patch.statusCode).toBe(200);
     const notices = securityNotices();
     expect(notices).toHaveLength(1);
     expect(notices[0].subject).toContain("可执行文件");
-    expect(notices[0].text).toContain("evil.exe");
+    expect(notices[0].text).toContain("arma3server_alt.exe");
 
     const entries = (await app.inject({ url: "/api/v1/audit", headers: admin })).json().data.items as { action: string; detail?: string }[];
-    expect(entries.find((item) => item.action === "config.executable_changed")?.detail).toContain("evil.exe");
+    expect(entries.find((item) => item.action === "config.executable_changed")?.detail).toContain("arma3server_alt.exe");
 
     // 值未变化时不重复告警（含 PUT 整包保存）。
     const same = app.configStore.load(uuid)!;
     await app.inject({ method: "PUT", url: `/api/v1/servers/${uuid}/config`, headers: admin, payload: same });
     expect(securityNotices()).toHaveLength(1);
+  });
+
+  it("可执行文件策略：PATCH / PUT 拒绝危险值，不写入也不告警", async () => {
+    await start();
+    const created = await app.inject({
+      method: "POST", url: "/api/v1/servers", headers: admin,
+      payload: { configName: "exe2", serverDir: path.join(dir, "srv2") },
+    });
+    const uuid = created.json().data.uuid as string;
+    const url = `/api/v1/servers/${uuid}/config`;
+    for (const executable of ["cmd.exe", "run.bat", "..\\evil\\arma3server_x.exe", path.join(dir, "elsewhere", "arma3server.exe")]) {
+      const patch = await app.inject({ method: "PATCH", url, headers: admin, payload: { server: { executable } } });
+      expect(patch.statusCode).toBe(400);
+      expect(patch.body).toContain("INVALID_EXECUTABLE");
+    }
+    const loaded = app.configStore.load(uuid)!;
+    const put = await app.inject({ method: "PUT", url, headers: admin, payload: { ...loaded, server: { ...loaded.server, executable: "cmd.exe" } } });
+    expect(put.statusCode).toBe(400);
+    expect(app.configStore.load(uuid)!.server?.executable ?? "").not.toBe("cmd.exe");
+    expect(securityNotices()).toHaveLength(0);
   });
 
   it("两个通知渠道都关闭时不入队", async () => {

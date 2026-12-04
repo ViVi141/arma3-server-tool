@@ -19,7 +19,7 @@ vi.mock("../mods/mod-config-sync.js", () => ({
 
 vi.mock("../config/game-config-writer.js", async (importOriginal) => ({
   ...await importOriginal<typeof import("../config/game-config-writer.js")>(),
-  getServerExecutablePath: vi.fn(() => "C:\\arma3\\arma3server_x64.exe"),
+  getServerExecutablePath: vi.fn((cfg: { server?: { serverDir?: string } }) => path.join(cfg.server?.serverDir ?? "", "arma3server_x64.exe")),
   buildHeadlessClientCommandLine: vi.fn(() => "-client -connect=127.0.0.1"),
   splitCommandLine: vi.fn((s: string) => s.split(" ")),
 }));

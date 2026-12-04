@@ -12,6 +12,7 @@ import type { ModMeta } from "../types/mods.js";
 import { healthConfigurationIssues } from "../health/configuration.js";
 import { healthModMatches } from "../health/mod.js";
 import { getConfigRoot } from "../config/game-config-writer.js";
+import { checkExecutablePolicy } from "../config/executable-policy.js";
 
 export interface PreflightIssue {
   category: string;
@@ -91,6 +92,12 @@ export function runPreflightChecks(
       category: "配置",
       severity: "error",
       message: "未设置可执行文件",
+    });
+  } else if (serverDir && checkExecutablePolicy(executable, serverDir)) {
+    issues.push({
+      category: "可执行文件",
+      severity: "error",
+      message: checkExecutablePolicy(executable, serverDir) ?? "",
     });
   } else if (serverDir && !fs.existsSync(executable)) {
     issues.push({

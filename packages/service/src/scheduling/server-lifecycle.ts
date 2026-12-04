@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { maintenanceLocks, MaintenanceLockError } from "../maintenance/locks.js";
 import { loadedModPaths } from "../maintenance/scope.js";
 import { splitCommandLine } from "../config/game-config-writer.js";
+import { checkExecutablePolicy } from "../config/executable-policy.js";
 import type { ServerConfigPackage } from "../types/config.js";
 import {
   buildStartCommandLine,
@@ -173,6 +174,10 @@ async function startServerBody(
   }
 
   const executable = getServerExecutablePath(cfg);
+  const executableViolation = checkExecutablePolicy(executable, serverDir);
+  if (executableViolation) {
+    return { success: false, message: executableViolation };
+  }
   if (!fs.existsSync(executable)) {
     return { success: false, message: `可执行文件不存在: ${executable}` };
   }

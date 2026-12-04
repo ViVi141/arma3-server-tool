@@ -15,6 +15,7 @@ import {
   verifyProcessIdentityAsync,
 } from "./identity.js";
 import { getServerExecutablePath, splitCommandLine } from "../config/game-config-writer.js";
+import { checkExecutablePolicy } from "../config/executable-policy.js";
 
 export interface SpawnOptions {
   executable: string;
@@ -55,6 +56,10 @@ export class ProcessManager extends EventEmitter {
     if (!opts) {
       return undefined;
     }
+
+    // 最后一道闸：无论经由哪条路径走到这里，被启动的程序都必须通过可执行文件策略。
+    const executableViolation = checkExecutablePolicy(path.resolve(opts.cwd, opts.executable), opts.cwd);
+    if (executableViolation) throw new Error(executableViolation);
 
     const loaded = loadedModPaths({ serverUuid: uuid, kind: "server", workingDirectory: opts.cwd, args: opts.commandLine !== undefined ? splitCommandLine(opts.commandLine) : (opts.args ?? []) });
     if (!loaded.complete) maintenanceLocks.assertNoForeignWrites();

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getConfigRoot } from "../config/game-config-writer.js";
+import { checkExecutablePolicy } from "../config/executable-policy.js";
 import type { ServerConfigPackage } from "../types/config.js";
 import {
   buildHeadlessClientCommandLine,
@@ -42,6 +43,10 @@ export function startHeadlessClient(
   maintenanceLocks.assertAvailable({ instances: [uuid] });
 
   const executable = getServerExecutablePath(config);
+  const executableViolation = checkExecutablePolicy(executable, serverDir);
+  if (executableViolation) {
+    return { success: false, message: executableViolation };
+  }
   const mods = scanModsForConfig(app, config, { skipSize: true });
   let commandLine: string;
   try {

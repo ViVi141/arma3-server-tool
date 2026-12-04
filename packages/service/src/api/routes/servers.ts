@@ -3,6 +3,7 @@ import { writeAll, serverCfgExists, getServerExecutablePath, CONFIG_FOLDER } fro
 import { evaluateSyncState } from "../../config/sync-state.js";
 import { summarizeConfigIssues, validateConfigPackage } from "../../config/validate.js";
 import { noteSensitiveConfigChange } from "../../audit/sensitive-config.js";
+import { checkExecutablePolicy } from "../../config/executable-policy.js";
 import { runFullDiagnostics } from "../../diagnostics/service.js";
 import { scanModsForConfig } from "../../mods/mod-config-sync.js";
 import { collectModPaths, isModDirectory } from "../../mods/paths.js";
@@ -28,6 +29,16 @@ import { envelope, parseQueryBool } from "./shared.js";
 import { validateHealthConfig } from "../../health/configuration.js";
 import { validateMaintenancePolicy } from "../../maintenance/policy.js";
 
+/** 只在 executable 发生变化时按策略拒绝，避免历史配置被无关编辑连带锁死（启动时仍会拦截）。 */
+function executableChangeViolation(
+  before: ServerConfigPackage | null,
+  after: ServerConfigPackage
+): string | null {
+  if ((before?.server?.executable ?? "") === (after.server?.executable ?? "")) {
+    return null;
+  }
+  return checkExecutablePolicy(getServerExecutablePath(after), after.server?.serverDir ?? "");
+}
 export function registerServersRoutes(app: FastifyInstance): void {
   // ===================== Servers CRUD =====================
   app.get("/servers", async (req) => {
@@ -115,6 +126,11 @@ export function registerServersRoutes(app: FastifyInstance): void {
         reply.status(400);
         return envelope(false, { message: error instanceof Error ? error.message : "维护配置无效" }, "INVALID_MAINTENANCE_CONFIG", uuid);
       }
+      const executableViolation = executableChangeViolation(before, sanitized);
+      if (executableViolation) {
+        reply.status(400);
+        return envelope(false, { message: executableViolation }, "INVALID_EXECUTABLE", uuid);
+      }
       const query = req.query as { writeCfg?: string };
       if (parseQueryBool(query.writeCfg)) {
         // 先写 cfg 再保存配置：写入失败时不落库，避免「接口报错但配置已被覆盖」。
@@ -194,6 +210,11 @@ export function registerServersRoutes(app: FastifyInstance): void {
     try { sanitized.maintenance = validateMaintenancePolicy(sanitized.maintenance); } catch (error) {
       reply.status(400);
       return envelope(false, { message: error instanceof Error ? error.message : "维护配置无效" }, "INVALID_MAINTENANCE_CONFIG", uuid);
+    }
+    const executableViolation = executableChangeViolation(before, sanitized);
+    if (executableViolation) {
+      reply.status(400);
+      return envelope(false, { message: executableViolation }, "INVALID_EXECUTABLE", uuid);
     }
     const query = req.query as { writeCfg?: string };
     if (parseQueryBool(query.writeCfg)) {

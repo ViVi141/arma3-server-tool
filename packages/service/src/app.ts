@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { AuditLog } from "./audit/audit-log.js";
 import { registerAudit } from "./audit/audit-hook.js";
 import { evaluateSecurityPosture } from "./util/security-posture.js";
+import { customExecutableAllowed } from "./config/executable-policy.js";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import { processManager } from "./process/index.js";
@@ -249,6 +250,7 @@ export async function createService(options: ServiceOptions) {
     adminPasswordConfigured: Boolean((options.adminPasswordHash ?? process.env.A3ST_ADMIN_PASSWORD_HASH ?? "").trim()),
     trustProxy: resolvedTrustProxy,
     allowQueryToken,
+    allowCustomExecutable: customExecutableAllowed(),
   });
   app.decorate("securityPosture", securityPosture);
 

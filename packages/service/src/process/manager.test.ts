@@ -11,9 +11,27 @@ let dir: string, manager: ProcessManager;
 function child(pid: number) { return Object.assign(new EventEmitter(), { pid, unref: vi.fn(), kill: vi.fn(), exitCode: null, signalCode: null }); }
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "a3st-spawn-")); manager = new ProcessManager(); spawn.mockReset();
+  vi.stubEnv("A3ST_ALLOW_CUSTOM_EXECUTABLE", "1"); // 这些用例用 node 充当假服务端，不测策略。
   manager.register("unit", { executable: process.execPath, args: [], cwd: dir, windowsHide: true });
 });
-afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+describe("可执行文件策略闸", () => {
+  it("启动前拦截目录外 / 非 arma3server 名称，不调用 spawn", async () => {
+    vi.unstubAllEnvs();
+    manager.register("bad-name", { executable: path.join(dir, "cmd.exe"), args: [], cwd: dir, windowsHide: true });
+    await expect(manager.start("bad-name")).rejects.toThrow("文件名不合法");
+    manager.register("outside", { executable: path.join(os.tmpdir(), "arma3server_x64.exe"), args: [], cwd: dir, windowsHide: true });
+    await expect(manager.start("outside")).rejects.toThrow("必须位于服务器目录内");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+  it("合法路径放行", async () => {
+    vi.unstubAllEnvs();
+    spawn.mockReturnValue(child(2001));
+    manager.register("ok", { executable: path.join(dir, "arma3server_x64.exe"), args: [], cwd: dir, windowsHide: true });
+    expect(await manager.start("ok")).toBe(2001);
+  });
+});
 
 describe("维护专用无替换启动", () => {
   it("跟踪中已有进程时拒绝，不调用宽松 kill 或第二次 spawn", async () => {

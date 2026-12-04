@@ -15,6 +15,8 @@ export interface PostureInput {
   adminPasswordConfigured: boolean;
   trustProxy: TrustProxySetting;
   allowQueryToken: boolean;
+  /** A3ST_ALLOW_CUSTOM_EXECUTABLE=1：关闭服务器可执行文件策略。 */
+  allowCustomExecutable?: boolean;
 }
 
 const MIN_TOKEN_LENGTH = 24;
@@ -83,6 +85,15 @@ export function evaluateSecurityPosture(input: PostureInput): PostureFinding[] {
       level: "warn",
       message:
         "已启用 A3ST_ALLOW_QUERY_TOKEN：URL 中的 ?token= 会进入反代日志、浏览器历史与 Referer。仅为兼容旧脚本时开启，并尽快迁移到 Authorization 头。",
+    });
+  }
+
+  if (input.allowCustomExecutable) {
+    findings.push({
+      code: "CUSTOM_EXECUTABLE_ALLOWED",
+      level: "warn",
+      message:
+        "已启用 A3ST_ALLOW_CUSTOM_EXECUTABLE：服务器可执行文件不再限制在服务器目录内、不再限制文件名。拿到管理凭据的人可以让主机运行任意程序。",
     });
   }
 
