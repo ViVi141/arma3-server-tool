@@ -43,7 +43,7 @@ export interface EmailDelivery {
   id: string;
   eventId: string | null;
   sequence: number | null;
-  kind: "attention" | "recovery" | "test";
+  kind: "attention" | "recovery" | "test" | "security";
   state: "pending" | "sent" | "failed";
   attempts: number;
   createdAt: string;
@@ -85,7 +85,7 @@ export interface WebhookDelivery {
   chatId: string;
   eventId: string | null;
   sequence: number | null;
-  notificationKind: "attention" | "recovery" | "test";
+  notificationKind: "attention" | "recovery" | "test" | "security";
   state: "pending" | "sent" | "failed";
   attempts: number;
   createdAt: string;

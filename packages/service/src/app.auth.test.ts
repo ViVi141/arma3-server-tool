@@ -35,6 +35,7 @@ describe("SEC-3 partial: Pino ?token= redaction, timingSafeEqual, and Electron/C
       host: "127.0.0.1",
       dataDir: tmpDir,
       apiToken: secret,
+      allowQueryToken: true,
       logStream,
     });
 

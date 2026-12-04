@@ -287,6 +287,19 @@ export class OperationsStore extends EventEmitter {
     }
     return result;
   }
+  /**
+   * 安全告警（新来源登录、认证被限流、可执行文件被修改等）。遵循与事件通知相同的开关与重试规则，
+   * 但不是可恢复的运维事件，因此不写入事件流。两个渠道都未启用时直接忽略。
+   */
+  enqueueSecurityNotice(subject: string, text: string): void {
+    const settings = this.notificationSettings();
+    const hooks = this.webhookSettings();
+    if (!settings.enabled && !hooks.enabled) return;
+    this.transaction(() => {
+      if (settings.enabled) this.insertEmail(settings, "security", null, null, subject, text);
+      if (hooks.enabled) this.insertWebhooks(hooks, "security", null, null, subject, text);
+    });
+  }
   /** 管理员显式请求的测试消息；可指定单个通道，未指定则发往所有已配置通道。 */
   enqueueTestWebhook(channel?: string): WebhookDelivery[] {
     const settings = validateWebhookSettings(this.webhookSettings());

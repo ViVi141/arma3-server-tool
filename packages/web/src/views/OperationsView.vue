@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { createClient, type EmailDelivery, type NotificationSettings, type OperationEvent } from "@a3st/api-client";
 import { useConnectionsStore } from "@/stores/connections";
 import WebhookNotificationsPanel from "@/components/WebhookNotificationsPanel.vue";
+import SecurityPanel from "@/components/SecurityPanel.vue";
 
 const props = defineProps<{ connectionId: string; serverUuid: string }>();
 const connections = useConnectionsStore();
@@ -187,6 +188,8 @@ onUnmounted(() => { disposed = true; generation++; clearInterval(poll); window.r
     </el-card>
 
     <WebhookNotificationsPanel :connection-id="connectionId" />
+
+    <SecurityPanel :connection-id="connectionId" />
 
     <el-card shadow="never">
       <template #header><h2>外部 Agent 主动查询</h2></template>

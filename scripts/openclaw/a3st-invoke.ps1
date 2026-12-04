@@ -44,9 +44,6 @@ function Get-AuthHeaders {
 function Invoke-A3stGet {
     param([string]$Path)
     $uri = "$BaseUrl$Path"
-    if (-not [string]::IsNullOrWhiteSpace($Token)) {
-        $uri = "$uri" + "?token=$Token"
-    }
     return Invoke-RestMethod -Uri $uri -Method Get -Headers (Get-AuthHeaders)
 }
 

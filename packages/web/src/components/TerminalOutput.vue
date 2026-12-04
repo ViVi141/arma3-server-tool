@@ -28,13 +28,9 @@ async function resolveStreamUrl(): Promise<{ fullUrl: string; withCredentials: b
       };
     }
   } catch {
-    // 兼容未升级到新版的远端服务
+    // 换票失败时不再把长期 Token 放进 URL（服务端默认已拒绝 ?token=），连接会失败并提示断开。
   }
-  const sep = fullUrl.includes("?") ? "&" : "?";
-  return {
-    fullUrl: `${fullUrl}${sep}token=${encodeURIComponent(props.token)}`,
-    withCredentials: false,
-  };
+  return { fullUrl, withCredentials: false };
 }
 
 async function openStream(): Promise<void> {

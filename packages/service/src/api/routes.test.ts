@@ -20,6 +20,7 @@ import { RptLogReader } from "../logs/reader.js";
 import { ServerHealthService } from "../health/service.js";
 import { defaultMaintenancePolicy } from "../maintenance/policy.js";
 import { UiSettingsStore } from "../settings/ui-settings.js";
+import { AuditLog } from "../audit/audit-log.js";
 import { ModScanPathStore } from "../mods/scan-path-store.js";
 import { SteamCmdSettingsStore } from "../settings/steamcmd-settings.js";
 import * as fs from "node:fs";
@@ -58,6 +59,9 @@ beforeAll(async () => {
   app.decorate("steamCmdSettingsStore", new SteamCmdSettingsStore(tmpDir));
   app.decorate("asyncTaskManager", asyncTaskManager);
   app.decorate("dataDir", tmpDir);
+  app.decorate("audit", new AuditLog(path.join(tmpDir, "audit")));
+  app.decorate("securityNotify", () => {});
+  app.decorate("securityPosture", () => []);
   app.decorate("serviceOptions", {
     port: 19580,
     host: "127.0.0.1",

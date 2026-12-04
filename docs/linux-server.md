@@ -22,7 +22,7 @@ vi a3st.env            # 至少填写 API_TOKEN；VPS 直接访问时改 HOST=0.
 bash start.sh
 ```
 
-浏览器打开 `http://<服务器IP>:19580/` 即可操作（Bearer/`?token=` 使用 `API_TOKEN`）。脚本默认 `HOST=127.0.0.1`；非 loopback 且未设置 `API_TOKEN` 时会拒绝启动。包内另附 `a3st.service` systemd 单元模板与部署 README。
+浏览器打开 `http://<服务器IP>:19580/` 即可操作（使用 `API_TOKEN` 登录，脚本用 `Authorization: Bearer`）。脚本默认 `HOST=127.0.0.1`；非 loopback 且未设置 `API_TOKEN` 时会拒绝启动。包内另附 `a3st.service` systemd 单元模板与部署 README。
 
 维护者打包（产物同时由 release workflow 在 tag 时上传）：
 
@@ -128,7 +128,7 @@ a3st.example.com {
 - `proxy_http_version 1.1` + `Connection ""`（或按 SSE 需求调整）
 - 对 `/api/v1/steamcmd/stream` 等 SSE：关闭或拉长缓冲（`proxy_buffering off`）
 - 上传限制：`client_max_body_size 100m`（与 Service PBO 上限一致）
-- 鉴权：优先让浏览器/客户端使用 `Authorization: Bearer <API_TOKEN>`；`?token=` 仅因 EventSource 无法设头而保留，**勿写入访问日志明文**（脱敏 `token=`）
+- 鉴权：优先让浏览器/客户端使用 `Authorization: Bearer <API_TOKEN>`；URL 中的 `?token=` **默认已禁用**（会泄露到反代日志、浏览器历史和 Referer），请求会收到 `401 QUERY_TOKEN_DISABLED`；浏览器的 SSE 走一次性票据，不需要它。仅为兼容旧脚本时才设置 `A3ST_ALLOW_QUERY_TOKEN=1`，并在反代上脱敏 `token=`
 - 同源：若 UI 与 API 同域反代，可减少 CORS 问题；跨域时需保留 CORS 与凭据策略
 - 转发头：反代需传 `X-Forwarded-For` / `X-Forwarded-Proto`，并在 Service 设置 `A3ST_TRUST_PROXY`（见下）
 

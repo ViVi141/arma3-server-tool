@@ -42,7 +42,7 @@ import type {
   ServerSyncState,
 } from "./types";
 
-import type { OperationEvent, OperationEventPage, MaintenanceResult, NotificationSettings, NotificationSettingsData, EmailDelivery, WebhookSettings, WebhookSettingsData, WebhookDelivery } from "./operations";
+import type { OperationEvent, OperationEventPage, MaintenanceResult, NotificationSettings, NotificationSettingsData, EmailDelivery, WebhookSettings, WebhookSettingsData, WebhookDelivery, PostureFinding, AuditEntry } from "./operations";
 import type { MaintenanceDiscovery, MaintenancePreview } from "./maintenance";
 
 export type * from "./types";
@@ -273,6 +273,14 @@ export class A3stClient {
 
   async webhookDeliveries(): Promise<ApiResponse<WebhookDelivery[]>> {
     return this.get("/api/v1/ops/notifications/webhooks/deliveries");
+  }
+
+  async securityPosture(): Promise<ApiResponse<{ findings: PostureFinding[] }>> {
+    return this.get("/api/v1/security/posture");
+  }
+
+  async auditLog(limit = 100): Promise<ApiResponse<{ items: AuditEntry[] }>> {
+    return this.get(`/api/v1/audit?limit=${encodeURIComponent(String(limit))}`);
   }
 
   // ---- Servers ----

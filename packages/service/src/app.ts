@@ -1,5 +1,9 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import * as path from "node:path";
+import { AuditLog } from "./audit/audit-log.js";
+import { registerAudit } from "./audit/audit-hook.js";
+import { evaluateSecurityPosture } from "./util/security-posture.js";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
 import { processManager } from "./process/index.js";
@@ -49,6 +53,11 @@ export interface ServiceOptions {
    * 仅在服务只能经由可信反代访问时开启，否则 X-Forwarded-* 可被客户端伪造。
    */
   trustProxy?: TrustProxySetting;
+  /**
+   * 是否接受 URL 中的 ?token=（会进入反代日志、浏览器历史与 Referer）。
+   * 未提供时读取 A3ST_ALLOW_QUERY_TOKEN=1，默认关闭；仅为兼容旧脚本。
+   */
+  allowQueryToken?: boolean;
 }
 
 const TOKEN_COMPARE_KEY = randomBytes(32);
@@ -228,6 +237,21 @@ export async function createService(options: ServiceOptions) {
         (options.adminPasswordHash ?? process.env.A3ST_ADMIN_PASSWORD_HASH ?? "").trim()
     );
 
+  const resolvedTrustProxy = options.trustProxy ?? parseTrustProxy(process.env.A3ST_TRUST_PROXY);
+  const allowQueryToken = options.allowQueryToken ?? process.env.A3ST_ALLOW_QUERY_TOKEN === "1";
+  const audit = new AuditLog(path.join(options.dataDir, "audit"), {
+    onError: () => app.log.error("审计日志写入失败"),
+  });
+  registerAudit(app, { audit, isAdminAuthConfigured });
+  const securityPosture = () => evaluateSecurityPosture({
+    host: options.host,
+    apiToken: options.apiToken ?? "",
+    adminPasswordConfigured: Boolean((options.adminPasswordHash ?? process.env.A3ST_ADMIN_PASSWORD_HASH ?? "").trim()),
+    trustProxy: resolvedTrustProxy,
+    allowQueryToken,
+  });
+  app.decorate("securityPosture", securityPosture);
+
   app.addHook("onRequest", async (request, reply) => {
     const pathOnly = request.url.split("?")[0] ?? request.url;
     const clientIp = request.ip || "unknown";
@@ -384,6 +408,15 @@ export async function createService(options: ServiceOptions) {
 
     // 兼容旧版客户端/脚本的 ?token=（勿记入日志；浏览器端已迁移至 HttpOnly Cookie 与一次性票据）。
     if (token && safeTokenEquals(query.token, token)) {
+      if (!allowQueryToken) {
+        // 令牌本身是对的，但 URL 里的令牌会泄露到日志 / 历史 / Referer；明确告知改用 Authorization 头。
+        reply.status(401).send({
+          success: false,
+          message: "URL 中的 ?token= 已默认禁用，请改用 Authorization: Bearer 头（或设置 A3ST_ALLOW_QUERY_TOKEN=1 临时兼容）",
+          code: "QUERY_TOKEN_DISABLED",
+        });
+        return;
+      }
       markAuthed("query_token");
       return;
     }
@@ -479,6 +512,12 @@ export async function createService(options: ServiceOptions) {
   }
 
   await listenWithRetry(app, options.port, options.host);
+  for (const finding of securityPosture()) {
+    const line = `[security:${finding.code}] ${finding.message}`;
+    if (finding.level === "critical") app.log.error(line);
+    else if (finding.level === "warn") app.log.warn(line);
+    else app.log.info(line);
+  }
   app.log.info(`Service listening on ${options.host}:${options.port}`);
 
   const { syncAllCronJobs } = await import("./scheduling/cron-sync.js");

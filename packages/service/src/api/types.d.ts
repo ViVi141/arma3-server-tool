@@ -17,6 +17,8 @@ import type { MaintenancePlanner } from "../maintenance/planner.js";
 import type { MaintenanceExecutor } from "../maintenance/executor.js";
 import type { SessionStore } from "../util/session-store.js";
 import type { AuthFailureLimiter } from "../util/auth-rate-limit.js";
+import type { AuditLog } from "../audit/audit-log.js";
+import type { PostureFinding } from "../util/security-posture.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -38,6 +40,10 @@ declare module "fastify" {
     asyncTaskManager: AsyncTaskManager;
     sessionStore: SessionStore;
     authFailureLimiter: AuthFailureLimiter;
+    audit: AuditLog;
+    securityPosture: () => PostureFinding[];
+    /** 安全告警入队：同一 key 在冷却期内只发一次。 */
+    securityNotify: (key: string, subject: string, text: string, cooldownMs: number) => void;
     dataDir: string;
     serviceOptions: ServiceOptions;
   }

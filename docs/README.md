@@ -13,6 +13,7 @@
 | [architecture-v2.md](architecture-v2.md) | v2 分层、ConsoleShell、Material Design 3 视觉主题 |
 | [mobile-android.md](mobile-android.md) | Capacitor Android 主控 APK |
 | [linux-server.md](linux-server.md) | Linux 开服机（Service + SteamCMD + 浏览器） |
+| [security-hardening.md](security-hardening.md) | 公网部署与安全加固：自检、审计日志、安全告警 |
 | [notifications.md](notifications.md) | 运维通知：Email 与 Webhook（Discord / Telegram / 企业微信 / 通用 JSON） |
 | [desktop-clean-machine-test.md](desktop-clean-machine-test.md) | Electron 干净机实测与打包冒烟 |
 | [config-workflow.md](config-workflow.md) | 配置包 vs 游戏 cfg；含 **v2 Web 按钮对照** |

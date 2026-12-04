@@ -14,6 +14,7 @@ import { registerFilesRoutes } from "./routes/files.js";
 import { registerTasksRoutes } from "./routes/tasks.js";
 import { registerOperationsRoutes } from "./routes/operations.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerSecurityRoutes } from "./routes/security.js";
 
 export async function apiRoutes(app: FastifyInstance) {
   app.addHook("preValidation", async (req, reply) => {
@@ -43,4 +44,5 @@ export async function apiRoutes(app: FastifyInstance) {
   registerTasksRoutes(app);
   registerOperationsRoutes(app);
   registerAuthRoutes(app);
+  registerSecurityRoutes(app);
 }
