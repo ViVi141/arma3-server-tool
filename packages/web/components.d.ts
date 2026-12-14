@@ -62,10 +62,12 @@ declare module 'vue' {
     PathInput: typeof import('./src/components/PathInput.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SecurityPanel: typeof import('./src/components/SecurityPanel.vue')['default']
     ServerHealthPanel: typeof import('./src/components/dashboard/ServerHealthPanel.vue')['default']
     SettingsViewLayout: typeof import('./src/components/console/SettingsViewLayout.vue')['default']
     TerminalOutput: typeof import('./src/components/TerminalOutput.vue')['default']
     UnsavedChangesDialog: typeof import('./src/components/UnsavedChangesDialog.vue')['default']
+    WebhookNotificationsPanel: typeof import('./src/components/WebhookNotificationsPanel.vue')['default']
   }
   export interface ComponentCustomProperties {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

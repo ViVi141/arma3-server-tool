@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.4] - 2026-12-14
+
+- 难度设置：补齐第三人称视角三态选项（禁用 / 允许 / 仅载具），`tacticalPing` 改为 Arma 3 官方四态（禁用 / 仅 3D 视野 / 仅地图 / 3D 与地图同时显示）；命令面板新增第三人称直达条目。
+- SteamCMD：新增一次性 Steam Guard 令牌验证登录并自动写入登录缓存（`POST /api/v1/steamcmd/login-with-code`），令牌仅内存使用不落盘、命令行与实时控制台输出双向脱敏，支持验证后自动切换「优先缓存」模式。
+- 文案与配置语义修复：修正 `verifySignatures`、`allowedFilePatching`、`callExtReportLimit`、维护策略活动保护时段、向导 RCon 端口等语义错误或矛盾；默认值提示改为中文可读标签；`resetAll` 改为仅重置当前设置页管辖字段。
+- 配置写入与页面修复：`motd` 改为按行拆分保留空格；接通 `beMaxPing` 与 4 项文件安全扩展/URI 数组；修复关闭 `logObjectNotFound` 漏写 `class AdvancedOptions`、`-enableHT` 重复输出、`exThreads` 改为位掩码下拉、`MaxCustomFileSize` 上限提升至 1 MiB、`ConfigEditor` 补齐保存/恢复默认/数组绑定、`UploadView` 失败进度条与 `ServerConsoleView` 同步横幅冲突。
+- 首服引导优化：统一开服检查与启动拦截提示指向顶栏「应用更改」；`first_server_setup` 先写入初始游戏配置再安装服务端；`DashboardDeployTrack` 补齐「写入游戏配置」步骤与快捷按钮；首服向导支持中文路径行内提示、选填一次性 Steam 令牌与完成后自动跳转 SteamCMD 页；桌面端单机自动进入控制台。
+
 ## [2.0.0-beta.3] - 2026-12-04
 
 - 安全：服务器可执行文件策略（`config/executable-policy.ts`）。`server.executable` 最终路径必须在 `serverDir` 内且文件名为 `arma3server*(.exe)`；保存配置返回 `400 INVALID_EXECUTABLE`，预检 / 启动 / 无头客户端 / `spawn` 前均拦截。`A3ST_ALLOW_CUSTOM_EXECUTABLE=1` 可关闭（安全自检新增 `CUSTOM_EXECUTABLE_ALLOWED` 告警）。
