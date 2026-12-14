@@ -279,7 +279,7 @@ test.describe("F12: Full-Site Views & Chart.js M3 Upgrade (Tier 2)", () => {
     const guards = attachErrorGuards(page, { ignoreNetworkHttpErrors: true });
     await connectMockedConsole(page, { emptyLogs: true });
     await navigateConsoleTab(page, "logs");
-    await expect(page.getByText("点击加载查看日志")).toBeVisible();
+    await expect(page.getByText("当前暂无日志输出")).toBeVisible();
 
     await installMockApi(page, { logsReadErrorStatus: 500 });
     await page.getByRole("button", { name: "加载" }).click();

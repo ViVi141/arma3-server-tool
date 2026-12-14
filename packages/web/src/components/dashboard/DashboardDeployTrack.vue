@@ -133,7 +133,7 @@ async function applyChanges() {
           :disabled="applying"
           @click="applyChanges"
         >
-          {{ applying ? "写入中..." : "立即应用更改" }}
+          {{ applying ? "写入中..." : "写入游戏配置" }}
         </button>
         <button v-if="!cfgWritten" type="button" class="dash-deploy__link" @click="goTab('preflight')">
           {{ UI_COPY.preflight }}
