@@ -86,7 +86,7 @@ async function changeOccupied(enabled: string | number | boolean) {
     </p>
     <div class="enable-row">
       <el-checkbox v-model="policy.enabled">启用本服维护策略（默认关闭）</el-checkbox>
-      <span v-if="!policy.enabled" class="status-muted">当前未启用，模组需在「模组管理」页手动更新</span>
+      <span v-if="!policy.enabled" class="status-muted">当前未启用，模组需在「工坊 → 模组」页手动更新</span>
     </div>
 
     <div v-if="policy.enabled" class="policy-body">
@@ -171,7 +171,7 @@ async function changeOccupied(enabled: string | number | boolean) {
         <el-input-number v-model="policy.expectedDurationMinutes" :min="1" :max="1440" />
       </div>
 
-      <p class="hint">修改保存后生效，不会立即重启实例；维护只在窗口与活动保护时段同时满足时执行。</p>
+      <p class="hint">修改保存后生效，不会立即重启实例；自动维护仅在「维护窗口内」且「不在活动保护时段内」时才会执行。</p>
       <el-collapse class="rules">
         <el-collapse-item title="完整规则说明" name="rules">
           <p class="hint">时段按开始日计算，支持跨午夜；所有模板均受活动保护时段约束。共享物理目录必须同时满足所有关联实例的策略。窗口仅限定开始时刻，下载耗时计入停服，超预算告警不会打断恢复。</p>

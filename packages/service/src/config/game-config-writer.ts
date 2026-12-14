@@ -108,6 +108,17 @@ function parseList(value: unknown): string[] {
   return text.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
 }
 
+function parseLines(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((v) => str(v).trim()).filter(Boolean);
+  }
+  const text = str(value);
+  if (!text.trim()) {
+    return [];
+  }
+  return text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+}
+
 function writeCfgArray(key: string, items: string[]): string[] {
   if (items.length === 0) {
     return [];
@@ -406,7 +417,7 @@ function writeServerCfg(uuid: string, config: ServerConfigPackage, configRoot: s
     lines.push(quotedLine("forcedDifficulty", forcedDifficulty));
   }
 
-  const motdItems = parseList(basic.motd);
+  const motdItems = parseLines(basic.motd);
   if (motdItems.length > 0) {
     lines.push(...writeCfgArray("motd[]", motdItems));
   } else {
@@ -453,6 +464,23 @@ function writeServerCfg(uuid: string, config: ServerConfigPackage, configRoot: s
   const patchExceptions = parseList(basic.filePatchingExceptions);
   if (patchExceptions.length > 0) {
     lines.push(...writeCfgArray("filePatchingExceptions[]", patchExceptions));
+  }
+
+  const allowedLoadFile = parseList(basic.allowedLoadFile);
+  if (allowedLoadFile.length > 0) {
+    lines.push(...writeCfgArray("allowedLoadFileExtensions[]", allowedLoadFile));
+  }
+  const allowedPreprocess = parseList(basic.allowedPreprocess);
+  if (allowedPreprocess.length > 0) {
+    lines.push(...writeCfgArray("allowedPreprocessFileExtensions[]", allowedPreprocess));
+  }
+  const allowedHtmlLoad = parseList(basic.allowedHtmlLoad);
+  if (allowedHtmlLoad.length > 0) {
+    lines.push(...writeCfgArray("allowedHTMLLoadExtensions[]", allowedHtmlLoad));
+  }
+  const allowedHtmlUri = parseList(basic.allowedHtmlUri);
+  if (allowedHtmlUri.length > 0) {
+    lines.push(...writeCfgArray("allowedHTMLLoadURIs[]", allowedHtmlUri));
   }
 
   lines.push(quotedLine("serverCommandPassword", str(basic.serverCommandPassword)));
@@ -516,14 +544,15 @@ function writeServerCfg(uuid: string, config: ServerConfigPackage, configRoot: s
   lines.push(quotedLine("timeStampFormat", timeStampFormat(basic.timeStampFormat)));
   lines.push(line("callExtReportLimit", num(basic.callExtReportLimit, 1000)));
 
+  const logObjectNotFound = bool(startup.logObjectNotFound, true);
   if (
-    bool(startup.logObjectNotFound)
+    !logObjectNotFound
     || bool(startup.skipDescriptionParsing)
     || bool(startup.ignoreMissionLoadErrors)
     || num(startup.queueSizeLogG, 0) > 0
   ) {
     lines.push("class AdvancedOptions {");
-    lines.push(`  LogObjectNotFound=${bool(startup.logObjectNotFound, true) ? 1 : 0};`);
+    lines.push(`  LogObjectNotFound=${logObjectNotFound ? 1 : 0};`);
     lines.push(`  SkipDescriptionParsing=${bool(startup.skipDescriptionParsing) ? 1 : 0};`);
     lines.push(`  ignoreMissionLoadErrors=${bool(startup.ignoreMissionLoadErrors) ? 1 : 0};`);
     lines.push(`  queueSizeLogG=${num(startup.queueSizeLogG, 0)};`);
@@ -708,6 +737,11 @@ function writeBattlEyeCfg(config: ServerConfigPackage, configRoot: string): stri
     `RConPassword ${sanitizeSingleLine(str(battleye.rconPassword))}`,
     `RConPort ${rconPort}`,
   ];
+
+  const beMaxPing = Math.trunc(num(battleye.beMaxPing, 0));
+  if (beMaxPing > 0) {
+    lines.push(`MaxPing ${beMaxPing}`);
+  }
 
   const maxCreateVehicleCount = num(basic.maxCreateVehicleCount, 0);
   const maxCreateVehicleSeconds = num(basic.maxCreateVehicleSeconds, 0);
@@ -899,7 +933,13 @@ export function buildStartCommandLine(
 
   const extraParams = stripModParameters(str(startup.parameters).trim());
   if (extraParams) {
-    parts.push(...splitCommandLine(extraParams));
+    const enableHtAlreadyAdded = bool(startup.enableHT, true);
+    for (const token of splitCommandLine(extraParams)) {
+      if (enableHtAlreadyAdded && token.toLowerCase() === "-enableht") {
+        continue;
+      }
+      parts.push(token);
+    }
   }
 
   const startArgs = str(startup.startArgs).trim();

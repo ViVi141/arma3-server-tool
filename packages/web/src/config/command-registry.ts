@@ -35,7 +35,7 @@ const MODE_LABELS: Record<string, string> = {
   overview: "概览",
   deploy: "部署",
   workshop: "工坊",
-  logs: "日志",
+  logs: "运维",
   config: "配置",
   system: "系统",
 };
@@ -75,7 +75,8 @@ const SETTING_ENTRIES: SettingIndexEntry[] = [
 
   // DifficultyView
   { id: "s-ai", label: "AI 技能与精度", section: "难度设置", tab: "difficulty", icon: "gamepad", advancedOnly: true, keywords: ["skillAi", "precisionAi", "AI", "难度"] },
-  { id: "s-hud", label: "准星 / HUD / 地图标记 / 第三人称", section: "难度设置", tab: "difficulty", icon: "gamepad", advancedOnly: true, keywords: ["weaponCrosshair", "groupIndicators", "friendlyTags", "enemyTags", "detectedMines", "commands", "waypoints", "weaponInfo", "stanceIndicator", "tacticalPing", "staminaBar", "visionAid", "cameraShake", "scoreTable", "deathMessages", "vonId", "mapContent", "reducedDamage", "autoReport", "multipleSaves", "准星"] },
+  { id: "s-third-person", label: "第三人称视角 (thirdPersonView)", section: "难度设置", tab: "difficulty", icon: "gamepad", advancedOnly: true, keywords: ["thirdPerson", "thirdPersonView", "第三人称", "视角", "3PP"] },
+  { id: "s-hud", label: "准星 / HUD / 地图标记", section: "难度设置", tab: "difficulty", icon: "gamepad", advancedOnly: true, keywords: ["weaponCrosshair", "groupIndicators", "friendlyTags", "enemyTags", "detectedMines", "commands", "waypoints", "weaponInfo", "stanceIndicator", "tacticalPing", "staminaBar", "visionAid", "cameraShake", "scoreTable", "deathMessages", "vonId", "mapContent", "reducedDamage", "autoReport", "multipleSaves", "准星"] },
 
   // LogSettingsView
   { id: "s-log-opts", label: "RPT / NetLog / 时间戳格式", section: "日志选项", tab: "log", icon: "receipt_long", advancedOnly: true, keywords: ["noLogs", "netLog", "logFile", "timeStampFormat", "callExtReportLimit", "-noLogs", "-netlog"] },
@@ -89,7 +90,7 @@ const SETTING_ENTRIES: SettingIndexEntry[] = [
 
   // Missions, Scheduler, Snapshots, Preflight, Logs, RCon, Bans, Statistics
   { id: "s-missions", label: "任务列表 / 上传 PBO / 强制难度", section: "地图任务", tab: "missions", icon: "map", advancedOnly: true, keywords: ["MPMissions", "PBO", "forcedDifficulty", "autoSelectMission", "randomMissionOrder", "missionParamsText"] },
-  { id: "s-scheduler", label: "定时重启 Cron / 监控采集 / 禁更窗", section: "定时任务", tab: "scheduler", icon: "schedule", advancedOnly: true, keywords: ["restartCron", "monitoringCron", "quietHours", "cron", "定时重启", "禁更窗"] },
+  { id: "s-scheduler", label: "定时重启 / 模组维护策略 / 维护窗口与保护时段", section: "定时任务", tab: "scheduler", icon: "schedule", advancedOnly: true, keywords: ["restartCron", "monitoringCron", "quietHours", "cron", "定时重启", "维护策略", "维护窗口", "活动保护时段", "禁更窗"] },
   { id: "s-snapshots", label: "创建快照 / 恢复配置快照", section: "配置快照", tab: "snapshots", icon: "history", keywords: ["snapshot", "快照", "恢复"] },
   { id: "s-preflight", label: "开服检查 / 全量体检", section: "部署检查", tab: "preflight", icon: "fact_check", keywords: ["preflight", "diagnostics", "开服检查", "体检"] },
   { id: "s-logs-view", label: "查看 Console / RPT / BattlEye 日志", section: "日志查看", tab: "logs", icon: "description", keywords: ["rpt", "battleye", "console", "日志"] },

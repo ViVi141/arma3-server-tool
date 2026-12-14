@@ -576,7 +576,15 @@ export function useModsPage(props: { connectionId: string; serverUuid: string })
     });
     await loadMods();
     await consoleActions?.refreshSync();
-    ElMessage.success(`已禁用 ${scope} 模组角色`);
+    const scopeLabel =
+      scope === "client"
+        ? "客户端"
+        : scope === "server"
+          ? "服务端"
+          : scope === "hc"
+            ? "无头客户端 (HC)"
+            : "全部";
+    ElMessage.success(`已禁用${scopeLabel}模组角色`);
   }
 
   async function copyBikeys(options?: { missingOnly?: boolean; silent?: boolean; modPaths?: string[] }) {
@@ -687,7 +695,7 @@ export function useModsPage(props: { connectionId: string; serverUuid: string })
       if (!options?.silent) {
         ElMessage.success(
           outdatedCount > 0
-            ? `发现 ${outdatedCount} 个模组有更新，已自动勾选`
+            ? `发现 ${outdatedCount} 个模组有更新，已在「更新」列自动勾选`
             : modList.value.some((row) => row.workshopId > 0 && row.updateStatus !== "up_to_date")
               ? "未发现已确认更新，但仍有未安装或版本未知项，请检查列表"
               : "所有已检查模组均为最新"

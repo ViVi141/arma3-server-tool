@@ -35,7 +35,7 @@ const SOURCES: Record<string, DefaultSource> = {
   "basic.multipleSaves": "server.cfg-example",
   "basic.skillAi": "server.cfg-example",
   "basic.precisionAi": "server.cfg-example",
-  "basic.maxPlayers": "basic.cfg",
+  "basic.maxPlayers": "server.cfg",
   "basic.motd": "server.cfg",
   "basic.motdInterval": "server.cfg",
   "basic.voteThreshold": "server.cfg",
@@ -44,9 +44,9 @@ const SOURCES: Record<string, DefaultSource> = {
   "basic.loopback": "server.cfg",
   "basic.upnp": "server.cfg",
   "basic.allowedFilePatching": "server.cfg",
-  "basic.maxPing": "basic.cfg",
-  "basic.maxPacketLoss": "basic.cfg",
-  "basic.maxDesync": "basic.cfg",
+  "basic.maxPing": "server.cfg",
+  "basic.maxPacketLoss": "server.cfg",
+  "basic.maxDesync": "server.cfg",
   "basic.disconnectTimeout": "server.cfg",
   "basic.callExtReportLimit": "server.cfg",
   "basic.votingTimeout": "server.cfg",
@@ -86,7 +86,7 @@ export function defaultSourceOf(path: string): DefaultSource {
 export function sourceLabelOf(path: string): string {
   const source = defaultSourceOf(path);
   if (source === "server.cfg-example") {
-    return "Arma 3 官方 server.cfg 文档里的 Custom 难度示例值";
+    return "Arma 3 官方自定义难度（CustomDifficulty / *.Arma3Profile）文档示例值";
   }
   if (source === "basic.cfg") {
     return "Arma 3 官方 basic.cfg 参数表";
@@ -94,7 +94,7 @@ export function sourceLabelOf(path: string): string {
   if (source === "server.cfg") {
     return "Arma 3 官方 server.cfg 文档";
   }
-  return "项目内置默认值（尚未与官方文档逐条核对）";
+  return "本工具推荐默认值";
 }
 
 /** 配置里用 0/1 表示、界面上却是开关的字段：标注要按“开/关”显示，别暴露成裸数字 */
@@ -132,7 +132,30 @@ export function formatDefaultValue(value: unknown): string {
   return "—";
 }
 
+const DISPLAY_DEFAULT_LABELS: Record<string, string> = {
+  "basic.groupIndicators": "从不",
+  "basic.friendlyTags": "从不",
+  "basic.enemyTags": "从不",
+  "basic.detectedMines": "从不",
+  "basic.commands": "渐隐",
+  "basic.waypoints": "渐隐",
+  "basic.weaponInfo": "始终",
+  "basic.stanceIndicator": "始终",
+  "basic.tacticalPing": "禁用",
+  "basic.thirdPerson": "禁用（仅第一人称）",
+  "basic.forceRotorLibSimulation": "不强制：由玩家自选",
+  "basic.vonCodec": "OPUS（新编码，1）",
+  "basic.voteThreshold": "50%（0.5）",
+  "basic.verifySignatures": "严格验证 v2 签名（推荐）",
+  "basic.allowedFilePatching": "禁止所有人",
+  "basic.timeStampFormat": "简短",
+};
+
 export function defaultLabelOf(path: string): string {
+  const mapped = DISPLAY_DEFAULT_LABELS[path];
+  if (mapped !== undefined) {
+    return mapped;
+  }
   const value = defaultValueOf(path);
   if (isBooleanLike(path) && typeof value === "number") {
     return value !== 0 ? "开" : "关";

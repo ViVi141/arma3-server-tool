@@ -72,7 +72,7 @@ async function refreshMail() {
     const result = await api.emailDeliveries(); if (!current(id)) return;
     if (!result.success) throw new Error(errorText(result));
     deliveries.value = result.data; mailError.value = "";
-  } catch { if (current(id)) mailError.value = "邮件状态查询失败（需要管理 Token），不能据此判断发送成功"; }
+  } catch { if (current(id)) mailError.value = "邮件状态查询失败（请检查服务连接或确认已使用管理 Token），不能据此判断发送成功"; }
 }
 async function loadSettings() {
   const api = client(); if (!api) return;
@@ -84,7 +84,7 @@ async function loadSettings() {
     settings.value = value; recipientsText.value = value.recipients.join("\n");
     passwordConfigured.value = password; readTokenConfigured.value = token;
     baseline.value = JSON.stringify(form()); settingsReady.value = true;
-  } catch { if (current(id)) settingsError.value = "通知设置读取失败，需要管理 Token"; }
+  } catch { if (current(id)) settingsError.value = "通知设置读取失败（请检查服务连接或确认已使用管理 Token）"; }
 }
 async function saveSettings() {
   const api = client(); if (!api || busy.value) return;
@@ -121,7 +121,7 @@ async function acknowledge(event: OperationEvent) {
     const result = await api.acknowledgeOpsEvent(event.eventId); if (!current(id)) return;
     if (!result.success) throw new Error(errorText(result));
     events.value = events.value.map((item) => item.eventId === event.eventId ? result.data : item);
-  } catch { if (current(id)) ElMessage.error("确认失败，需要管理 Token；故障恢复状态未改变"); }
+  } catch { if (current(id)) ElMessage.error("确认失败（请检查服务连接或确认已使用管理 Token）；故障恢复状态未改变"); }
   finally { if (current(id)) busy.value = false; }
 }
 async function allowLeave() {
@@ -182,7 +182,7 @@ onUnmounted(() => { disposed = true; generation++; clearInterval(poll); window.r
       <el-alert v-if="mailError" :title="mailError" type="warning" :closable="false" />
       <el-table :data="deliveries" empty-text="暂无发送记录">
         <el-table-column label="邮件" min-width="180"><template #default="{ row }">{{ row.subject }}<small class="block">{{ row.recipients.join('、') }}</small></template></el-table-column>
-        <el-table-column label="状态" width="125"><template #default="{ row }">{{ row.state === 'sent' ? 'SMTP 已接受' : row.state === 'failed' ? '重试耗尽' : settings.enabled || row.kind === 'test' ? '等待发送 / 重试' : '已暂停' }}<div>尝试 {{ row.attempts }} 次</div></template></el-table-column>
+        <el-table-column label="状态" width="125"><template #default="{ row }">{{ row.state === 'sent' ? 'SMTP 已接收' : row.state === 'failed' ? '重试耗尽' : settings.enabled || row.kind === 'test' ? '等待发送 / 重试' : '已暂停' }}<div>尝试 {{ row.attempts }} 次</div></template></el-table-column>
         <el-table-column label="下次重试 / 失败原因" min-width="200"><template #default="{ row }">{{ date(row.nextAttemptAt) }}<div>{{ row.lastError || '—' }}</div></template></el-table-column>
       </el-table>
     </el-card>

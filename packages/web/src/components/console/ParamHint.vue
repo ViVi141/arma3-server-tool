@@ -10,9 +10,7 @@ const ctx = inject(SETTINGS_DEFAULTS_KEY, null);
 const label = computed(() => ctx?.defaultLabel(props.path) ?? defaultLabelOf(props.path));
 
 const known = computed(() => defaultSourceOf(props.path) !== "project");
-const title = computed(() =>
-  `${sourceLabelOf(props.path)}${known.value ? "" : "——如需以官方值为准，请核对后告知"}`
-);
+const title = computed(() => sourceLabelOf(props.path));
 
 function reset(): void {
   ctx?.resetField(props.path);
@@ -25,7 +23,7 @@ function reset(): void {
     <span class="param-default" :title="title" :class="{ 'is-unverified': !known }">
       默认：{{ label }}
     </span>
-    <button type="button" class="param-reset" :title="`恢复为默认值${label}`" @click="reset">
+    <button type="button" class="param-reset" :title="`恢复为默认值：${label}`" @click="reset">
       恢复默认
     </button>
   </p>

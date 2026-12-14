@@ -41,7 +41,7 @@ export function detectAuthStateFromOutput(logText: string): SteamCmdAuthState | 
   if (!logText) {
     return null;
   }
-  if (/Invalid Password|Login Failure|FAILED.*login|Failed to authenticate/i.test(logText)) {
+  if (/Invalid Password|Invalid Login Auth Code|Two-factor code mismatch|Rate Limit Exceeded|Login Failure|FAILED.*login|Failed to authenticate/i.test(logText)) {
     return "auth_failed";
   }
   // 完整日志常同时含 “Waiting for confirmation” 与后续 “...OK / Success!”：

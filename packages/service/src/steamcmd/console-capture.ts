@@ -15,6 +15,7 @@ export interface ConsoleCaptureHandle {
 
 export interface ConsoleCaptureOptions {
   password?: string;
+  guardCode?: string;
 }
 
 const STREAM_DRAIN_MS = 500;
@@ -56,7 +57,7 @@ function spawnWindowsCaptured(
   const consoleLogPath = path.join(installDir, "logs", "console_log.txt");
   let logOffset = fileSizeOrZero(consoleLogPath);
 
-  const safeArgs = redactPasswordInArguments(argumentsString, options?.password);
+  const safeArgs = redactPasswordInArguments(argumentsString, options?.password, options?.guardCode);
   const debugMsg = `[调试] ProcessStartInfo.Arguments: ${safeArgs}\n`;
   onData(debugMsg);
 

@@ -475,11 +475,16 @@ async function executeCommandBody(
         return fail("未设置服务器目录");
       }
       try {
-        await observeDownload(app, { serverUuids: [uuid], modIds: [] }, () => app.steamCmd.updateServer(serverDir));
         const deployResult = deployMonitoringIfEnabled(app.dataDir, config);
         const writeResult = writeAll(uuid, config);
         if (!writeResult.success) {
           return fail(writeResult.message);
+        }
+        try {
+          await observeDownload(app, { serverUuids: [uuid], modIds: [] }, () => app.steamCmd.updateServer(serverDir));
+        } catch (downloadErr: unknown) {
+          const errMsg = downloadErr instanceof Error ? downloadErr.message : "专用服务器安装未完成";
+          return fail(`初始游戏配置已写入，但专用服务器安装未完成：${errMsg}`);
         }
         let message = `首服准备完成：${writeResult.message}`;
         if (deployResult.message) {

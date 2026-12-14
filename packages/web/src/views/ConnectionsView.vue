@@ -91,8 +91,10 @@ async function testConnection(
           message =
             "无法连接服务。请确认已填写局域网地址（如 http://192.168.x.x:19580）与 API Token，且手机与开服机同一 Wi‑Fi（关闭访客隔离）。";
         } else {
-          message =
-            "无法连接本机服务（默认 http://127.0.0.1:19580）。请等窗口完全启动后再点连接；若仍失败，用浏览器打开该地址的 /api/v1/health。";
+          const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i.test(baseUrl);
+          message = isLoopback
+            ? "无法连接本机服务（默认 http://127.0.0.1:19580）。请等窗口完全启动后再点连接；若仍失败，用浏览器打开该地址的 /api/v1/health。"
+            : `无法连接到 ${baseUrl}。请确认目标主机服务已启动、地址端口正确且防火墙已放行。`;
         }
       } else {
         message = e.message;
@@ -199,7 +201,7 @@ async function doAdd() {
 
 async function doRemove(id: string) {
   try {
-    await ElMessageBox.confirm("确定移除此主机？", "移除主机", {
+    await ElMessageBox.confirm("确定从连接列表移除此主机？仅移除本地保存的连接记录，不会影响远端主机或运行中的服务器。", "移除主机", {
       type: "warning",
       confirmButtonText: "移除",
       cancelButtonText: "取消",
@@ -233,7 +235,7 @@ async function enterCurrentWebSession() {
       <p class="conn-page__kicker">HOSTS / 主机连接</p>
       <h1 class="conn-page__title">主机连接</h1>
       <p class="conn-page__sub">
-        Arma3 Server Tools Beta：选择本机或远程 Service 进入控制台。浏览器同源访问支持安全 Cookie 会话登录，远程与脚本继续兼容 Bearer Token。
+        选择本机或远程主机进入控制台。支持浏览器安全会话登录与 API Token 远程管理。
       </p>
     </header>
 

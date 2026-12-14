@@ -200,18 +200,24 @@ onUnmounted(stopAutoRefresh);
       class="log-diag"
       data-testid="log-diagnosis"
     >
-      <h3 class="log-diag__title">没有找到 RPT 日志</h3>
+      <h3 class="log-diag__title">
+        {{ logKind === 'battleye' ? '没有找到 BattlEye 日志' : logKind === 'all' ? '没有找到日志文件' : '没有找到 RPT 日志' }}
+      </h3>
       <ul class="log-diag__list">
-        <li v-if="noLogs" class="log-diag__item is-warn">
+        <li v-if="logKind !== 'battleye' && noLogs" class="log-diag__item is-warn">
           配置里开启了「禁用 RPT（-noLogs）」，服务器不会生成 .rpt 文件。
           到 配置 → 日志选项 关掉后重启服务器即可。
         </li>
-        <li class="log-diag__item">
+        <li v-if="logKind === 'battleye'" class="log-diag__item">
+          服务器启用 BattlEye 并完整启动后才会写入 BattlEye 日志；如果进程起不来，请先看 Console 日志或开服检查结果。
+        </li>
+        <li v-else class="log-diag__item">
           服务器必须完整启动过一次才会写 RPT；如果进程起不来（路径 / DLL / 权限），
           请先看 Console 日志或开服检查结果。
         </li>
         <li class="log-diag__item">
-          已按下列目录查找 <code>.rpt</code>：
+          <template v-if="logKind === 'rpt'">已按下列目录查找 <code>.rpt</code>：</template>
+          <template v-else>已按下列目录查找日志：</template>
           <ul class="log-diag__dirs">
             <li v-for="dir in searchedDirs" :key="dir.path">
               <span class="log-diag__flag" :class="{ 'is-ok': dir.exists }">{{ dir.exists ? "存在" : "不存在" }}</span>
@@ -231,7 +237,7 @@ onUnmounted(stopAutoRefresh);
       <pre class="log-pre">{{ lines.join('\n') }}</pre>
     </el-card>
 
-    <el-empty v-else-if="!loading" description="点击加载查看日志" />
+    <el-empty v-else-if="!loading" description="当前暂无日志输出" />
   </ConsolePageLayout>
 </template>
 

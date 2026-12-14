@@ -425,7 +425,7 @@ test.describe("F13-F14: Backend Security, BUG & Perf Contracts (Tier 1)", () => 
       buffer: Buffer.from("PBO_HEADER_MOCK"),
     });
 
-    const writeCfgRow = page.locator(".el-form-item", { hasText: "写入服务器 cfg" });
+    const writeCfgRow = page.locator(".el-form-item", { hasText: "同时写入游戏配置" });
     await writeCfgRow.locator('.el-switch, [role="switch"], input[type="checkbox"]').first().click();
 
     await page.getByRole("button", { name: /上传/ }).first().click();

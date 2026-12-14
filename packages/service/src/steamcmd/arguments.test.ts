@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import * as path from "node:path";
 import {
   buildDedicatedServerUpdateArguments,
+  buildGuardCodeLoginArguments,
   buildWorkshopDownloadArguments,
   countDistinctModIds,
   quoteSteamCmdArgument,
@@ -113,5 +114,24 @@ describe("SEC-2 password redaction in arguments and console chunks", () => {
     );
     expect(fallbackClean).not.toContain("UnknownSecret");
     expect(fallbackClean).toContain('+login "builder" "***" +quit');
+  });
+
+  it("builds guard code login arguments and redacts both password and guard code", () => {
+    const args = buildGuardCodeLoginArguments("builder", "SuperSecret!99", "ABC123");
+    expect(args).toBe('+login "builder" "SuperSecret!99" "ABC123" +quit');
+
+    const redacted = redactPasswordInArguments(args, "SuperSecret!99", "ABC123");
+    expect(redacted).not.toContain("SuperSecret!99");
+    expect(redacted).not.toContain("ABC123");
+    expect(redacted).toBe('+login "builder" "***" "***" +quit');
+
+    const fallbackRedacted = redactPasswordInArguments(args);
+    expect(fallbackRedacted).toBe('+login "builder" "***" "***" +quit');
+
+    const chunk = '[调试] ProcessStartInfo.Arguments: +login "builder" "SuperSecret!99" "ABC123" +quit\n';
+    const cleanChunk = redactSteamCmdConsoleChunk(chunk, "SuperSecret!99", "ABC123");
+    expect(cleanChunk).not.toContain("SuperSecret!99");
+    expect(cleanChunk).not.toContain("ABC123");
+    expect(cleanChunk).toContain('+login "builder" "***" "***" +quit');
   });
 });

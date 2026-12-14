@@ -49,15 +49,15 @@ async function save(): Promise<void> {
       </div>
       <div class="row">
         <el-checkbox v-model="uiSettings.allowExternalConfigRefresh" size="small">
-          允许重新读取外部改动
+          允许重新读取外部改动（读盘模式）
         </el-checkbox>
       </div>
       <div class="row">
         <span>自动快照时机</span>
         <el-select v-model="uiSettings.autoSnapshotMode" size="small" style="width: 130px;">
           <el-option label="关闭" value="Off" />
-          <el-option label="保存前" value="BeforeSave" />
-          <el-option label="写入前" value="BeforeWrite" />
+          <el-option label="保存到配置包前" value="BeforeSave" />
+          <el-option label="写入游戏配置前" value="BeforeWrite" />
         </el-select>
       </div>
       <div class="row">

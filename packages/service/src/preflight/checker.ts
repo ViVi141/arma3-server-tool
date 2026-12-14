@@ -82,7 +82,7 @@ export function runPreflightChecks(
     issues.push({
       category: "配置",
       severity: "error",
-      message: "尚未写入 server.cfg，请先点击「写入服务器」",
+      message: "尚未写入 server.cfg，请先点击顶栏「应用更改」写入游戏配置",
     });
   }
 

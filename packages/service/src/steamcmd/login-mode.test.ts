@@ -53,6 +53,9 @@ describe("detectAuthStateFromOutput", () => {
     expect(detectAuthStateFromOutput("Logging in using username/password")).toBe("password_login");
     expect(detectAuthStateFromOutput("Logging in using cached credentials")).toBe("authenticated");
     expect(detectAuthStateFromOutput("Invalid Password")).toBe("auth_failed");
+    expect(detectAuthStateFromOutput("Invalid Login Auth Code")).toBe("auth_failed");
+    expect(detectAuthStateFromOutput("Two-factor code mismatch")).toBe("auth_failed");
+    expect(detectAuthStateFromOutput("Rate Limit Exceeded")).toBe("auth_failed");
   });
 
   it("treats completed Guard + successful app_update as authenticated", () => {

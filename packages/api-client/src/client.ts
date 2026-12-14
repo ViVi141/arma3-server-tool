@@ -599,6 +599,15 @@ export class A3stClient {
   async stopSteamCmd(): Promise<ApiResponse<{ message?: string; cancelledTaskIds?: string[] }>> {
     return this.post("/api/v1/steamcmd/stop");
   }
+
+  async loginSteamCmdWithCode(body: {
+    username?: string;
+    password?: string;
+    guardCode: string;
+    switchToCached?: boolean;
+  }): Promise<ApiResponse<{ message?: string; loginMode?: "cached" | "password"; authState?: string }>> {
+    return this.post("/api/v1/steamcmd/login-with-code", body);
+  }
 }
 
 // convenience factory

@@ -91,6 +91,7 @@ export interface BattlEyeConfigSection {
   rconHost?: string;
   rconPort?: number;
   rconPassword?: string;
+  beMaxPing?: number;
 }
 
 export interface MissionEntry {

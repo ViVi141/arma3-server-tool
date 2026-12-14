@@ -15,11 +15,28 @@ import { resolveTaskMessage, taskSucceeded } from "@/utils/taskSteps";
 const props = defineProps<{ connectionId: string; serverUuid: string }>();
 const store = useConnectionsStore();
 
-const { cfg, loading, saving, save, resetAll } = useSettingsPage(() => props.serverUuid, "基本设置", () => ({
-  server: srv(),
-  basic: b(),
-  startup: st(),
-}));
+const { cfg, loading, saving, save, resetAll } = useSettingsPage(
+  () => props.serverUuid,
+  "基本设置",
+  () => ({
+    server: srv(),
+    basic: b(),
+    startup: st(),
+  }),
+  {
+    server: ["configName", "serverDir", "executable", "x64"],
+    startup: ["port", "autoInit", "startArgs"],
+    basic: [
+      "hostname", "maxPlayers", "password", "passwordAdmin", "persistent", "skipLobby",
+      "drawingInMap", "statisticsEnabled", "forceRotorLibSimulation", "battlEye",
+      "motd", "motdInterval", "disableVoN", "vonCodecQuality", "vonCodec",
+      "enableHeadlessClient", "headlessClients", "localClient", "voteThreshold",
+      "votingTimeout", "roleTimeout", "briefingTimeout", "debriefingTimeout",
+      "lobbyIdleTimeout", "voteMissionPlayers", "pidFile", "rankingFile",
+      "serverCfgArgs", "basicCfgArgs", "profileArgs",
+    ],
+  }
+);
 
 const srv = () => (cfg.value.server ?? {}) as Record<string, unknown>;
 const b = () => (cfg.value.basic ?? {}) as Record<string, unknown>;
@@ -100,7 +117,7 @@ async function act(action: string) {
         <div class="form-row"><label>可执行文件</label><PathInput :model-value="asConfigString(srv().executable)" mode="file" :file-filters="[{ name: '可执行文件', extensions: ['exe'] }]" placeholder="arma3server_x64.exe 或完整路径" @update:model-value="(v) => { srv().executable = v }"/></div>
         <div class="form-row">
           <el-checkbox v-model="srv().x64" size="small">x64</el-checkbox>
-          <ParamHint path="server.x64" />
+          <ParamHint path="server.x64" note="仅使用默认服务端文件名时生效；填写自定义路径时以「可执行文件」为准。" />
         </div>
       </ArkTechPanel>
       <ArkTechPanel title="服务器" code="CFG-02">
@@ -110,16 +127,16 @@ async function act(action: string) {
         <div class="form-row"><label>密码</label><el-input v-model="b().password" type="password" show-password size="small"/></div>
         <div class="form-row"><label>管理员密码</label><el-input v-model="b().passwordAdmin" type="password" show-password size="small"/></div>
         <div class="form-row">
-          <el-checkbox v-model="b().persistent" size="small">持久化配置（Persistent）</el-checkbox>
-          <ParamHint path="basic.persistent" />
+          <el-checkbox v-model="b().persistent" size="small">无人时保持任务运行（Persistent）</el-checkbox>
+          <ParamHint path="basic.persistent" note="开启后所有玩家离开时任务不会重置；关闭则在最后一名玩家离线后结束任务。" />
         </div>
         <div class="form-row">
-          <el-checkbox v-model="st().autoInit" size="small">自动初始化（AutoInit）</el-checkbox>
-          <ParamHint path="startup.autoInit" />
+          <el-checkbox v-model="st().autoInit" size="small">开服自动加载任务（AutoInit）</el-checkbox>
+          <ParamHint path="startup.autoInit" note="启动后直接加载首个地图任务，无需等待玩家进服（需同时开启 Persistent）。" />
         </div>
         <div class="form-row">
-          <el-checkbox v-model="b().skipLobby" size="small">跳过大厅</el-checkbox>
-          <ParamHint path="basic.skipLobby" />
+          <el-checkbox v-model="b().skipLobby" size="small">跳过大厅（自动分配角色）</el-checkbox>
+          <ParamHint path="basic.skipLobby" note="玩家进服时自动分配可用位置，跳过角色选择界面。" />
         </div>
         <div class="form-row">
           <el-checkbox v-model="b().drawingInMap" size="small">允许玩家在地图上绘图</el-checkbox>
@@ -129,11 +146,11 @@ async function act(action: string) {
           />
         </div>
         <div class="form-row">
-          <el-checkbox v-model="b().statisticsEnabled" size="small">启用统计</el-checkbox>
-          <ParamHint path="basic.statisticsEnabled" />
+          <el-checkbox v-model="b().statisticsEnabled" size="small">启用统计（向 Bohemia 上报匿名数据）</el-checkbox>
+          <ParamHint path="basic.statisticsEnabled" note="向官方发送匿名游戏统计，不影响游戏内计分板与本工具监控。" />
         </div>
         <div class="form-row">
-          <label>飞行模型（forceRotorLibSimulation）</label>
+          <label>直升机飞行模型（forceRotorLibSimulation）</label>
           <el-select v-model="rotorSim" size="small">
             <el-option :value="0" label="不强制：由玩家自选（默认）" />
             <el-option :value="1" label="强制高级飞行模型（AFM / RotorLib）" />
@@ -150,13 +167,13 @@ async function act(action: string) {
         </div>
       </ArkTechPanel>
       <ArkTechPanel title="欢迎语（MOTD）">
-        <div class="form-row"><label>欢迎语</label><el-input v-model="b().motd" type="textarea" :rows="2" size="small"/></div>
+        <div class="form-row"><label>欢迎语</label><el-input v-model="b().motd" type="textarea" :rows="2" placeholder="每行一条欢迎语（按换行分隔）" size="small"/></div>
         <div class="form-row"><label>欢迎语轮播间隔（秒）</label><el-input-number v-model="b().motdInterval" :min="1" :max="600" size="small" controls-position="right"/></div>
       </ArkTechPanel>
       <ArkTechPanel title="语音（VoN）" code="CFG-03">
         <div class="form-row">
           <el-checkbox v-model="b().disableVoN" size="small">禁用 VoN 语音</el-checkbox>
-          <ParamHint path="basic.disableVoN" />
+          <ParamHint path="basic.disableVoN" note="勾选表示关闭游戏内语音；未勾选（默认）表示允许玩家使用语音。" />
         </div>
         <div class="form-row"><label>语音质量（VoN）</label><el-input-number v-model="b().vonCodecQuality" :min="1" :max="30" size="small" controls-position="right"/></div>
         <div class="form-row"><label>语音编码（VoN）</label>
@@ -173,7 +190,7 @@ async function act(action: string) {
           <ParamHint path="basic.enableHeadlessClient" />
         </div>
         <div class="form-row"><label>HC 地址列表</label><el-input v-model="b().headlessClients" placeholder="127.0.0.1,192.168.1.10" size="small"/></div>
-        <div class="form-row"><label>本机客户端</label><el-input v-model="b().localClient" placeholder="127.0.0.1" size="small"/></div>
+        <div class="form-row"><label>无限带宽本地客户端（localClient）</label><el-input v-model="b().localClient" placeholder="127.0.0.1" size="small"/></div>
         <div class="form-row"><label>无头客户端进程</label>
           <el-button size="small" :loading="saving" @click="act('start_headless_client')">启动无头客户端</el-button>
           <el-button size="small" @click="act('stop_headless_client')">停止无头客户端</el-button>
@@ -183,14 +200,14 @@ async function act(action: string) {
         <div class="form-row">
           <label>投票通过比例（voteThreshold，%）</label>
           <el-input-number v-model="voteThresholdPercent" :min="0" :max="100" :step="5" size="small" controls-position="right"/>
-          <ParamHint path="basic.voteThreshold" note="官方以 0~1 的比例表示：0.5 = 过半，0.33 = 三分之一。" />
+          <ParamHint path="basic.voteThreshold" note="按百分比填写（如 50 表示过半）；写入 server.cfg 时自动换算为 0~1 比例。" />
         </div>
-        <div class="form-row"><label>投票超时(秒)</label><el-input-number v-model="b().votingTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
-        <div class="form-row"><label>角色超时(秒)</label><el-input-number v-model="b().roleTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
+        <div class="form-row"><label>投票超时（秒）</label><el-input-number v-model="b().votingTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
+        <div class="form-row"><label>选角超时（秒）</label><el-input-number v-model="b().roleTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
         <div class="form-row"><label>任务简报超时（秒）</label><el-input-number v-model="b().briefingTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
         <div class="form-row"><label>任务总结超时（秒）</label><el-input-number v-model="b().debriefingTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
-        <div class="form-row"><label>大厅超时(秒)</label><el-input-number v-model="b().lobbyIdleTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
-        <div class="form-row"><label>任务投票人数</label><el-input-number v-model="b().voteMissionPlayers" :min="0" :max="100" size="small" controls-position="right"/></div>
+        <div class="form-row"><label>大厅挂机超时（秒）</label><el-input-number v-model="b().lobbyIdleTimeout" :min="0" :max="999" size="small" controls-position="right"/></div>
+        <div class="form-row"><label>触发选图投票最少人数</label><el-input-number v-model="b().voteMissionPlayers" :min="0" :max="100" size="small" controls-position="right"/></div>
       </ArkTechPanel>
       <ArkTechPanel title="文件 / 杂项">
         <div class="form-row"><label>PID 文件</label><PathInput :model-value="asConfigString(b().pidFile)" mode="file" placeholder="可选" @update:model-value="(v) => { b().pidFile = v }"/></div>

@@ -8,7 +8,7 @@ export const DEFAULTS: Record<string, Record<string, unknown>> = {
     modDir: "",
   },
   startup: {
-    parameters: "-world=empty -skipIntro -noPause -enableHT",
+    parameters: "-world=empty -skipIntro -noPause",
     cpuCount: 0,
     exThreads: 0,
     maxMem: 0,
@@ -139,11 +139,11 @@ export const DEFAULTS: Record<string, Record<string, unknown>> = {
     thirdPerson: 0,
   },
   battleye: {
-    // BattlEye requires RConPort to differ from the game port (2302).
-    rconPort: 2303,
+    // BattlEye requires RConPort to avoid game port and +1/+2/+4 (prefer +3).
+    rconPort: 2305,
     rconPassword: "",
     rconHost: "127.0.0.1",
-    beMaxPing: 200,
+    beMaxPing: 0,
     bePath: "BattlEye",
   },
   mods: {

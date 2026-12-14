@@ -301,4 +301,81 @@ describe("GameConfigWriter", () => {
     });
     expect(x32Path).toBe(path.join("C:\\arma3", serverExecutableName(false)));
   });
+
+  it("writes thirdPersonView=0/1/2 into Arma3Profile based on basic.thirdPerson", () => {
+    for (const [thirdPerson, expected] of [
+      [undefined, "thirdPersonView=0;"],
+      [0, "thirdPersonView=0;"],
+      [1, "thirdPersonView=1;"],
+      [2, "thirdPersonView=2;"],
+    ] as const) {
+      const uuid = `uuid-3pp-${String(thirdPerson ?? "default")}`;
+      const base = sampleConfig();
+      const cfg: ServerConfigPackage = {
+        ...base,
+        basic: {
+          ...base.basic,
+          ...(thirdPerson === undefined ? {} : { thirdPerson }),
+        },
+      };
+      writeAll(uuid, cfg);
+      const profile = fs.readFileSync(
+        path.join(getConfigRoot(tmpDir, uuid), "Users", uuid, `${uuid}.Arma3Profile`),
+        "utf-8"
+      );
+      expect(profile).toContain(expected);
+    }
+  });
+
+  it("preserves spaces in multi-line motd and writes file-security arrays, MaxPing, AdvancedOptions, tacticalPing=3, and deduplicated -enableHT", () => {
+    const cfg: ServerConfigPackage = {
+      ...sampleConfig(),
+      basic: {
+        ...sampleConfig().basic,
+        motd: "Welcome to Arma 3\nHave fun!",
+        allowedLoadFile: "sqf, hpp",
+        allowedPreprocess: "sqf",
+        allowedHtmlLoad: "html",
+        allowedHtmlUri: "https://example.com/",
+        tacticalPing: 3,
+      },
+      startup: {
+        ...sampleConfig().startup,
+        logObjectNotFound: false,
+        enableHT: true,
+        parameters: "-world=empty -enableHT",
+      },
+      battleye: {
+        rconPort: 2305,
+        rconPassword: "secret",
+        beMaxPing: 250,
+      },
+    };
+    writeAll("uuid-fixes", cfg);
+
+    const serverCfg = fs.readFileSync(serverCfgPath(tmpDir, "uuid-fixes"), "utf-8");
+    expect(serverCfg).toContain('"Welcome to Arma 3"');
+    expect(serverCfg).toContain('"Have fun!"');
+    expect(serverCfg).toContain("allowedLoadFileExtensions[]={");
+    expect(serverCfg).toContain("allowedPreprocessFileExtensions[]={");
+    expect(serverCfg).toContain("allowedHTMLLoadExtensions[]={");
+    expect(serverCfg).toContain("allowedHTMLLoadURIs[]={");
+    expect(serverCfg).toContain("class AdvancedOptions {");
+    expect(serverCfg).toContain("LogObjectNotFound=0;");
+
+    const beCfg = fs.readFileSync(
+      path.join(getConfigRoot(tmpDir, "uuid-fixes"), "BattlEye", "BEServer_x64.cfg"),
+      "utf-8"
+    );
+    expect(beCfg).toContain("MaxPing 250");
+
+    const profile = fs.readFileSync(
+      path.join(getConfigRoot(tmpDir, "uuid-fixes"), "Users", "uuid-fixes", "uuid-fixes.Arma3Profile"),
+      "utf-8"
+    );
+    expect(profile).toContain("tacticalPing=3;");
+
+    const cmd = buildStartCommandLine("uuid-fixes", cfg);
+    expect(cmd.match(/-enableHT/gi)?.length).toBe(1);
+  });
 });

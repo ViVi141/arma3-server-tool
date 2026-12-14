@@ -195,8 +195,7 @@ onUnmounted(() => {
     <template v-if="batch">
       <el-alert :type="batch.state === 'succeeded' ? 'success' : batch.requiresAttention ? 'error' : 'info'" :closable="false"
         :title="`批次 ${batch.id.slice(0, 8)}：${states[batch.state] ?? batch.state}${batch.result ? `；原因 ${batch.result}` : ''}`" />
-      <p class="hint">更新 {{ batch.modIds.length }} 个模组／{{ batch.serverUuids.length }} 个实例；创建 {{ date(batch.createdAt) }}，最后更新 {{ date(batch.updatedAt) }}。
-        人工介入批次保留备份与维护锁；先按事件证据处理现场，再显式确认“已处理并释放锁”，之后才可按原目标重试。确认已读不代表故障恢复。</p>
+      <p class="hint">更新 {{ batch.modIds.length }} 个模组／{{ batch.serverUuids.length }} 个实例；创建 {{ date(batch.createdAt) }}，最后更新 {{ date(batch.updatedAt) }}。<span v-if="batch.state === 'manual_intervention'"> 人工介入批次保留备份与维护锁；先按事件证据处理现场，再显式确认“已处理并释放锁”，之后才可按原目标重试。确认已读不代表故障恢复。</span></p>
       <div class="toolbar">
         <el-button :disabled="busy || !retryable.has(batch.state)" @click="retry">按原目标重试</el-button>
         <el-button :disabled="busy || !active(batch.state)" @click="cancel">取消后续步骤</el-button>

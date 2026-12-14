@@ -452,9 +452,12 @@ function openFirstServerWizard() {
   showFirstServerWizard.value = true;
 }
 
-async function onFirstServerWizardCompleted(uuid: string) {
+async function onFirstServerWizardCompleted(uuid: string, targetTab?: string) {
   await loadServers();
   await selectServer(uuid);
+  if (targetTab) {
+    await router.push(`/console/${connectionId()}/${targetTab}`);
+  }
 }
 
 async function onNewServerConfirm(payload: { configName: string; serverDir: string }) {
@@ -604,7 +607,7 @@ async function refreshStatus() {
     pollFailureStreak += 1;
     if (pollFailureStreak === 2) {
       statusText.value = "状态获取失败 · 正在重试";
-      ElMessage.warning("无法连接本机服务，状态显示可能不是最新（持续失败将不再重复提醒）");
+      ElMessage.warning("无法连接到当前主机服务，状态显示可能不是最新（持续失败将不再重复提醒）");
     } else if (pollFailureStreak > 2) {
       statusText.value = "状态获取失败 · 正在重试";
     }
@@ -839,7 +842,7 @@ async function openLogDir(): Promise<void> {
 
 async function reloadFromDisk(): Promise<void> {
   if (!uiSettings.allowExternalConfigRefresh) {
-    ElMessage.info("请先在全局设置中启用「读盘模式」");
+    ElMessage.info("请先在右上角「全局设置」中启用「允许重新读取外部改动（读盘模式）」");
     return;
   }
   await loadServers(true);
@@ -850,7 +853,7 @@ async function reloadFromDisk(): Promise<void> {
   ElMessage.success("已从磁盘重新加载");
 }
 
-const instanceLabel = computed(() => selectedServer.value?.configName ?? "INSTANCE");
+const instanceLabel = computed(() => selectedServer.value?.configName ?? "未选择实例");
 
 const cfgWritten = computed(() => syncState.value?.cfgWritten === true);
 
@@ -1074,7 +1077,7 @@ provide(CONSOLE_ACTIONS_KEY, {
           </template>
         </span>
         <el-button
-          v-if="needsRestart"
+          v-if="needsRestart && !hasDirtyChanges && !syncState?.cfgStale"
           size="small"
           type="warning"
           data-testid="btn-sync-banner-restart"

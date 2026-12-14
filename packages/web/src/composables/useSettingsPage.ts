@@ -4,7 +4,7 @@ import { useConnectionsStore } from "@/stores/connections";
 import { applyDefaults } from "@/utils/defaults";
 import { CONFIG_EDITOR_KEY, useConfigEditorRegistration } from "./configEditor";
 import { DEFAULTS } from "@/utils/defaults";
-import { cloneDefaultValue, defaultValueOf, isBooleanLike } from "@/config/server-defaults";
+import { cloneDefaultValue, defaultLabelOf, defaultValueOf } from "@/config/server-defaults";
 
 export interface SettingsDefaultsContext {
   defaultLabel: (path: string) => string;
@@ -16,7 +16,8 @@ export const SETTINGS_DEFAULTS_KEY: InjectionKey<SettingsDefaultsContext> = Symb
 export function useSettingsPage(
   getServerUuid: () => string,
   label: string,
-  buildPatch: () => Record<string, unknown>
+  buildPatch: () => Record<string, unknown>,
+  ownedFields?: Record<string, readonly string[]>
 ) {
   const store = useConnectionsStore();
   const editorCtx = inject(CONFIG_EDITOR_KEY, null);
@@ -61,7 +62,7 @@ export function useSettingsPage(
       // 页内「保存」也要让外壳立刻知道配置包已更新（cfgStale），
       // 否则同步横幅要等下一次轮询才出现。
       editorCtx?.onSaved();
-      ElMessage.success("已保存");
+      ElMessage.success("已保存到配置包（请点顶栏「应用更改」写入游戏配置）");
     } catch (e: unknown) {
       ElMessage.error(e instanceof Error ? e.message : "保存失败");
       throw e;
@@ -118,7 +119,7 @@ export function useSettingsPage(
     ensureSection(section)[key] = cloneDefaultValue(path);
   }
 
-  /** 整页恢复默认：只覆盖本页管辖的 section，同样需要保存才落库 */
+  /** 整页恢复默认：只覆盖本页管辖的字段，同样需要保存才落库 */
   function resetAll(): void {
     for (const section of Object.keys(buildPatch())) {
       const defaults = DEFAULTS[section];
@@ -126,24 +127,24 @@ export function useSettingsPage(
         continue;
       }
       const target = ensureSection(section);
-      for (const [key, value] of Object.entries(defaults)) {
-        target[key] = Array.isArray(value) ? [...value] : value;
+      const keys = ownedFields?.[section];
+      if (keys) {
+        for (const key of keys) {
+          if (key in defaults) {
+            const value = defaults[key];
+            target[key] = Array.isArray(value) ? [...value] : value;
+          }
+        }
+      } else {
+        for (const [key, value] of Object.entries(defaults)) {
+          target[key] = Array.isArray(value) ? [...value] : value;
+        }
       }
     }
   }
 
   provide(SETTINGS_DEFAULTS_KEY, {
-    defaultLabel: (path: string) => {
-      const value = defaultValueOf(path);
-      if (typeof value === "boolean" || (isBooleanLike(path) && typeof value === "number")) {
-        const truthy = typeof value === "boolean" ? value : value !== 0;
-        return truthy ? "开" : "关";
-      }
-      if (value === undefined || value === null || value === "") {
-        return "空";
-      }
-      return String(value);
-    },
+    defaultLabel: (path: string) => defaultLabelOf(path),
     resetField,
   });
 

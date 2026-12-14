@@ -156,7 +156,7 @@ async function startServerBody(
     return { success: false, message: "未设置服务器目录" };
   }
   if (!serverCfgExists(serverDir, uuid)) {
-    return { success: false, message: "尚未写入 server.cfg，请先点击「写入游戏配置」" };
+    return { success: false, message: "尚未写入 server.cfg，请先点击顶栏「应用更改」写入游戏配置" };
   }
 
   // Keep the -bepath directory complete and in sync with the saved config

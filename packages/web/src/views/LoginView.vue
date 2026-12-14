@@ -64,7 +64,7 @@ async function handleLogin(): Promise<void> {
   if (submitting.value) return;
   const value = secret.value.trim();
   if (!value) {
-    errorText.value = "请输入服务器访问密钥（API_TOKEN 或管理员密码）";
+    errorText.value = "请输入控制台访问密钥（API_TOKEN，非游戏内管理员密码）";
     return;
   }
   errorText.value = "";
@@ -99,12 +99,12 @@ onMounted(() => {
         </span>
         <div>
           <p class="login-card__kicker">ARMA3 SERVER TOOLS · WEB CONSOLE</p>
-          <h1 class="login-card__title">登录服务器控制台</h1>
+          <h1 class="login-card__title">登录主机控制台</h1>
         </div>
       </div>
 
       <p class="login-card__origin">
-        当前服务器：<code>{{ currentOrigin }}</code>
+        当前主机服务：<code>{{ currentOrigin }}</code>
       </p>
 
       <el-alert
@@ -141,7 +141,7 @@ onMounted(() => {
         label-position="top"
         @submit.prevent="handleLogin"
       >
-        <el-form-item label="访问密钥（API_TOKEN 或管理员密码）">
+        <el-form-item label="控制台访问密钥（API_TOKEN，非游戏内管理员密码）">
           <el-input
             v-model="secret"
             data-testid="login-secret-input"

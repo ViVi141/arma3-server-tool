@@ -78,10 +78,11 @@ async function saveSettings() {
     const status = await window.electronAPI.restartService();
     if (status.running) {
       serviceStatus.value = `运行中 · PID ${status.pid ?? "-"}`;
+      ElMessage.success("设置已保存，本机服务已重启");
     } else {
-      serviceStatus.value = "启动失败，请检查 build:service";
+      serviceStatus.value = "服务启动失败，请检查日志或重新安装应用";
+      ElMessage.warning("设置已保存，但本机服务重启失败");
     }
-    ElMessage.success("设置已保存，Service 已重启");
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "保存失败");
   } finally {

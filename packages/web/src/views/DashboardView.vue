@@ -184,7 +184,7 @@ function goTab(tab: string) {
             <span class="stat-tile__value">{{ dashboard?.scheduleSummary ?? "-" }}</span>
           </div>
           <div class="stat-tile">
-            <span class="stat-tile__label">当前任务</span>
+            <span class="stat-tile__label">当前地图任务</span>
             <span class="stat-tile__value stat-tile__value--truncate">
               {{ status?.activeMissionTemplate ?? "-" }}
             </span>

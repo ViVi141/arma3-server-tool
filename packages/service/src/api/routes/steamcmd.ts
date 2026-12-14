@@ -121,6 +121,91 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
     return envelope(true, { text, source: "aggregated" }, null, "");
   });
 
+  app.post("/steamcmd/login-with-code", async (req, reply) => {
+    const body = req.body as {
+      username?: string;
+      password?: string;
+      guardCode?: string;
+      switchToCached?: boolean;
+    } | null;
+    const stored = app.steamCmdSettingsStore.load();
+    const guardCode = body?.guardCode?.replace(/\s+/g, "").trim() ?? "";
+    if (!guardCode) {
+      reply.status(400);
+      return envelope(
+        false,
+        { message: "请输入 Steam Guard 令牌验证码" },
+        "INVALID_GUARD_CODE",
+        "请输入 Steam Guard 令牌验证码",
+      );
+    }
+    const username = body?.username?.trim() || stored.username.trim();
+    if (!username) {
+      reply.status(400);
+      return envelope(
+        false,
+        { message: "请填写 Steam 用户名" },
+        "INVALID_CREDENTIALS",
+        "请填写 Steam 用户名",
+      );
+    }
+    const password = body?.password || stored.password;
+    if (!password) {
+      reply.status(400);
+      return envelope(
+        false,
+        { message: "令牌登录需要提供 Steam 密码（或先保存密码）" },
+        "INVALID_CREDENTIALS",
+        "令牌登录需要提供 Steam 密码（或先保存密码）",
+      );
+    }
+    if (app.steamCmd.isBusy) {
+      reply.status(409);
+      return envelope(
+        false,
+        { message: "SteamCMD 队列尚未结束，请稍后再进行令牌验证" },
+        "STEAMCMD_BUSY",
+        "SteamCMD 队列尚未结束，请稍后再进行令牌验证",
+      );
+    }
+
+    try {
+      await app.steamCmd.loginWithGuardCode({ username, password, guardCode });
+      const switchToCached = body?.switchToCached !== false;
+      const merged = app.steamCmdSettingsStore.merge({
+        username,
+        ...(body?.password ? { password: body.password } : {}),
+        ...(switchToCached ? { loginMode: "cached" as const } : {}),
+      });
+      applySteamCmdSettings(
+        app.steamCmd,
+        merged,
+        app.modScanPathStore.list().map((entry) => entry.modulePath),
+      );
+      return envelope(
+        true,
+        {
+          message: switchToCached
+            ? "令牌验证成功，已写入登录缓存并切换为「优先缓存」模式"
+            : "令牌验证成功，已写入登录缓存",
+          loginMode: merged.loginMode,
+          authState: app.steamCmd.authState,
+        },
+        null,
+        "",
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Steam Guard 令牌登录失败";
+      reply.status(400);
+      return envelope(
+        false,
+        { message: msg, authState: app.steamCmd.authState },
+        "STEAMCMD_GUARD_LOGIN_FAILED",
+        msg,
+      );
+    }
+  });
+
   app.post("/steamcmd/stop", async () => {
     app.steamCmd.requestAbort();
     const cancelledTaskIds = app.asyncTaskManager.cancelSteamCmdRelatedRunning();

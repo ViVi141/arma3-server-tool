@@ -54,7 +54,7 @@ async function createSnapshot() {
 async function restoreSnapshot(id: string) {
   try {
     await ElMessageBox.confirm(
-      "恢复快照会覆盖当前配置包。建议先创建一个新快照留底，确定继续？",
+      "恢复快照将覆盖当前实例的配置包（不影响模组与存档文件）。恢复后需点击「应用更改」写入游戏配置并重启服务器才会生效。建议先创建一个新快照留底，确定继续？",
       "恢复快照",
       { type: "warning", confirmButtonText: "恢复", cancelButtonText: "取消" }
     );
@@ -67,7 +67,7 @@ async function restoreSnapshot(id: string) {
       return;
     }
     await client.restoreSnapshot(props.serverUuid, id);
-    ElMessage.success("快照已恢复");
+    ElMessage.success("快照已恢复到配置包，请按需点击「应用更改」使其生效");
     await loadSnapshots();
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : "恢复失败");

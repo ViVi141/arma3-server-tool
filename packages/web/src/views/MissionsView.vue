@@ -309,7 +309,12 @@ async function savePage() {
         </div>
       </template>
       <el-table v-if="missions.length" :data="missions" stripe size="small">
-        <el-table-column prop="template" label="任务名称" min-width="180" />
+        <el-table-column label="任务名称" min-width="180">
+          <template #default="{ row, $index }">
+            <span>{{ row.template }}</span>
+            <el-tag v-if="$index === 0" size="small" type="success" style="margin-left: 6px;">当前启动</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="难度" width="120">
           <template #default="{ row }">
             <el-select v-model="row.difficulty" size="small">
@@ -320,11 +325,6 @@ async function savePage() {
         <el-table-column label="白名单" width="80">
           <template #default="{ row }">
             <el-checkbox v-model="row.whiteList" size="small" />
-          </template>
-        </el-table-column>
-        <el-table-column label="选用" width="70">
-          <template #default="{ row }">
-            <el-checkbox v-model="row.choose" size="small" />
           </template>
         </el-table-column>
         <el-table-column label="操作" width="140">

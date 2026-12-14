@@ -20,7 +20,7 @@ export const UI_COPY = {
   modsImport: "导入模组",
   modsImportHint: "添加本地目录、扫描路径、下载 Workshop 模组，或从 HTML / 剪贴板导入 ID",
   modsSelected: "已选",
-  modsSelectedHint: "是否加载该模组（写入 server.cfg 的 mods 列表）",
+  modsSelectedHint: "是否加载该模组（通过启动参数 -mod / -serverMod 加载）",
   modsServerMod: "服模",
   modsServerModHint: "作为服务器模组（-serverMod）加载",
   modsClientMod: "客模",
@@ -28,5 +28,5 @@ export const UI_COPY = {
   modsHcMod: "HC",
   modsHcModHint: "作为无头客户端（HC）模组加载",
   modsSignature: "签名",
-  modsSignatureHint: "Bikey 签名状态：验证通过 / 未复制 / 无密钥 / 未签名",
+  modsSignatureHint: "签名文件检查状态：文件检查就绪 / 公钥未部署 / 缺少公钥 / 未发现签名等（仅检查文件覆盖，非密码学验签）",
 } as const;

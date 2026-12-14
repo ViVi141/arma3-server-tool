@@ -17,10 +17,11 @@ const router = useRouter();
 const store = useConnectionsStore();
 const actions = inject(CONSOLE_ACTIONS_KEY);
 
-const DEPLOY_STEPS = ["SteamCMD", "专用服务器", "实例", "启动"];
+const DEPLOY_STEPS = ["SteamCMD", "服务器目录", "写入游戏配置", "启动"];
 
 const steamInstalled = ref(false);
 const hasServerDir = ref(false);
+const applying = ref(false);
 
 const isRunning = computed(() => props.status?.isRunning === true);
 const cfgWritten = computed(() => props.dashboard?.cfgWritten === true);
@@ -28,7 +29,7 @@ const cfgWritten = computed(() => props.dashboard?.cfgWritten === true);
 const stepDone = computed(() => [
   steamInstalled.value,
   hasServerDir.value,
-  true,
+  cfgWritten.value,
   isRunning.value,
 ]);
 
@@ -84,14 +85,26 @@ function openWizard() {
     actions.openWizard();
   }
 }
+
+async function applyChanges() {
+  if (!actions || applying.value) {
+    return;
+  }
+  applying.value = true;
+  try {
+    await actions.execApplyChanges();
+  } finally {
+    applying.value = false;
+  }
+}
 </script>
 
 <template>
   <section v-if="showTrack" class="dash-deploy" data-testid="dashboard-deploy-track">
     <article class="dash-deploy__card">
-      <h3 class="dash-deploy__title">首服序列</h3>
+      <h3 class="dash-deploy__title">首服开服引导</h3>
       <p class="dash-deploy__body">
-        SteamCMD → 专用服务器 → 创建实例 → 写入配置并启动。
+        按顺序完成：准备 SteamCMD → 设置服务器目录 → 写入游戏配置 → 启动服务器。
       </p>
       <div class="dash-deploy__steps" aria-label="部署进度">
         <span
@@ -112,6 +125,15 @@ function openWizard() {
         </button>
         <button v-if="!steamInstalled" type="button" class="dash-deploy__link" @click="goTab('steamcmd')">
           SteamCMD
+        </button>
+        <button
+          v-if="!cfgWritten && hasServerDir && actions"
+          type="button"
+          class="dash-deploy__link"
+          :disabled="applying"
+          @click="applyChanges"
+        >
+          {{ applying ? "写入中..." : "立即应用更改" }}
         </button>
         <button v-if="!cfgWritten" type="button" class="dash-deploy__link" @click="goTab('preflight')">
           {{ UI_COPY.preflight }}

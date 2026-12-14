@@ -15,6 +15,11 @@ const store = useConnectionsStore();
 
 const steamUser = ref("");
 const steamPwd = ref("");
+const guardCode = ref("");
+const guardLoggingIn = ref(false);
+const switchToCachedOnGuardSuccess = ref(true);
+const hasSavedPassword = ref(false);
+const rawAuthState = ref("idle");
 const loginMode = ref<"cached" | "password">("password");
 const workshopRoot = ref("");
 const serverInstallPath = ref("");
@@ -52,6 +57,7 @@ async function loadSteamCmdSettings() {
       serverInstallPath.value = data.serverInstallPath;
     }
     steamUser.value = data.username ?? "";
+    hasSavedPassword.value = Boolean(data.hasPassword);
     loginMode.value = data.loginMode === "cached" ? "cached" : "password";
     workshopCount.value = String(data.workshopModCount ?? 0);
   } catch {
@@ -158,6 +164,16 @@ async function installOrUpdateServer() {
   await submitAsyncTask([{ action: "update_server" }], "安装/更新服务器");
 }
 
+const AUTH_STATE_LABELS: Record<string, string> = {
+  idle: "空闲",
+  cached_login: "缓存登录中",
+  password_login: "密码登录中",
+  waiting_guard: "等待手机确认 / 令牌验证",
+  guard_timeout: "验证超时",
+  auth_failed: "认证失败",
+  authenticated: "已登录",
+};
+
 async function checkSteamCmd() {
   try {
     const client = store.getClient();
@@ -178,13 +194,62 @@ async function checkSteamCmd() {
     if (data.isAborted) {
       aborted = " · 已取消";
     }
-    const mode = data.loginMode === "cached" ? "缓存" : "密码";
+    const mode = data.loginMode === "cached" ? "缓存登录" : "账号密码登录";
     const auth = data.authState ?? "idle";
-    authStateText.value = `登录模式: ${mode} · 认证状态: ${auth}`;
+    rawAuthState.value = auth;
+    authStateText.value = `登录模式：${mode} · 认证状态：${AUTH_STATE_LABELS[auth] ?? auth}`;
     statusText.value = `安装: ${installed} · 运行: ${running}${aborted}`;
   } catch {
     statusText.value = "安装: - · 运行: -";
     authStateText.value = "";
+    rawAuthState.value = "idle";
+  }
+}
+
+async function loginWithGuardCode() {
+  const client = store.getClient();
+  if (!client) {
+    return;
+  }
+  const username = steamUser.value.trim();
+  const code = guardCode.value.replace(/\s+/g, "").trim();
+  if (!username) {
+    ElMessage.warning("请先填写 Steam 用户名");
+    return;
+  }
+  if (!steamPwd.value && !hasSavedPassword.value) {
+    ElMessage.warning("令牌登录需要填写 Steam 密码（或先保存密码）");
+    return;
+  }
+  if (!code) {
+    ElMessage.warning("请输入手机/邮箱 Steam Guard 令牌验证码");
+    return;
+  }
+
+  guardLoggingIn.value = true;
+  try {
+    const res = await client.loginSteamCmdWithCode({
+      username,
+      ...(steamPwd.value ? { password: steamPwd.value } : {}),
+      guardCode: code,
+      switchToCached: switchToCachedOnGuardSuccess.value,
+    });
+    if (!res.success) {
+      throw new Error(res.error ?? res.data?.message ?? "令牌验证失败");
+    }
+    if (res.data?.loginMode === "cached" || res.data?.loginMode === "password") {
+      loginMode.value = res.data.loginMode;
+    }
+    steamPwd.value = "";
+    ElMessage.success(res.data?.message ?? "令牌验证成功，已写入登录缓存");
+    await loadSteamCmdSettings();
+    await checkSteamCmd();
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : "令牌验证失败");
+    await checkSteamCmd();
+  } finally {
+    guardCode.value = "";
+    guardLoggingIn.value = false;
   }
 }
 
@@ -273,6 +338,15 @@ async function stopSteamCmd() {
 
     <SettingsViewLayout kicker="WORKSHOP / 03 · STM" title="SteamCMD">
     <ArkTechPanel title="Steam 账号" code="STM-01">
+      <el-alert
+        v-if="rawAuthState === 'waiting_guard'"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="等待 Steam Guard 验证"
+        description="可在手机 Steam App 点击批准，或在下方输入手机/邮箱动态令牌完成一次性验证并写入缓存。"
+        style="margin-bottom: 10px;"
+      />
       <div class="form-row"><label>用户名</label><el-input v-model="steamUser" size="small"/></div>
       <div class="form-row"><label>登录模式</label>
         <el-radio-group v-model="loginMode" size="small">
@@ -280,9 +354,14 @@ async function stopSteamCmd() {
           <el-radio-button value="password">用户名密码</el-radio-button>
         </el-radio-group>
       </div>
-      <div class="form-row"><label>密码</label><el-input v-model="steamPwd" type="password" size="small" show-password :disabled="loginMode === 'cached'" :placeholder="loginMode === 'cached' ? '缓存模式不传密码' : ''"/></div>
-      <p class="panel-note">缓存模式只向 SteamCMD 传用户名，依赖本机 config/config.vdf；需手机确认时不会自动重试。</p>
-      <el-button size="small" @click="saveCredentials">保存凭据</el-button>
+      <div class="form-row"><label>密码</label><el-input v-model="steamPwd" type="password" size="small" show-password :placeholder="loginMode === 'cached' ? (hasSavedPassword ? '已保存（缓存模式下载时不传密码）' : '缓存模式不传密码；若做令牌验证请填写') : (hasSavedPassword ? '已保存，留空不修改' : '')"/></div>
+      <div class="form-row"><label>Steam Guard 令牌</label><el-input v-model="guardCode" size="small" maxlength="16" placeholder="手机/邮箱动态验证码（仅本次使用，不保存）" @keyup.enter="loginWithGuardCode"/></div>
+      <div class="form-row"><el-checkbox v-model="switchToCachedOnGuardSuccess" size="small">验证成功后自动切换为「优先缓存」模式（后续免令牌）</el-checkbox></div>
+      <p class="panel-note">缓存模式只向 SteamCMD 传用户名，依赖本机 config/config.vdf；需动态令牌时请在上方输入验证码执行一次验证并缓存。</p>
+      <div class="btn-row">
+        <el-button size="small" @click="saveCredentials">保存凭据</el-button>
+        <el-button size="small" type="primary" :loading="guardLoggingIn" :disabled="busy || guardLoggingIn" @click="loginWithGuardCode">使用令牌验证并缓存登录</el-button>
+      </div>
     </ArkTechPanel>
 
     <ArkTechPanel title="路径" code="STM-02">
@@ -311,4 +390,5 @@ async function stopSteamCmd() {
 .hint { font-size: 13px; color: var(--el-text-color-secondary); }
 .task-hint { display: block; margin-top: 4px; color: var(--el-text-color-secondary); }
 .panel-note { margin: 0 0 8px; font-size: 12px; color: var(--a3st-text-muted); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 </style>

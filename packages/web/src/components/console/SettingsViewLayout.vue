@@ -37,6 +37,7 @@ const emit = defineEmits<{
           text
           size="small"
           data-testid="btn-page-reset"
+          title="仅重置当前页参数为默认值，需点击「保存」生效"
           @click="emit('reset')"
         >
           恢复默认值

@@ -31,6 +31,20 @@ export function buildLoginClause(
   return `+login ${user} ${quoteSteamCmdArgument(password)}`;
 }
 
+/**
+ * 构建一次性 Steam Guard 令牌登录子句（仅在内存中使用，不落盘）。
+ */
+export function buildGuardCodeLoginArguments(
+  username: string,
+  password: string,
+  guardCode: string,
+): string {
+  const user = quoteSteamCmdArgument(username);
+  const pass = quoteSteamCmdArgument(password);
+  const code = quoteSteamCmdArgument(guardCode);
+  return `+login ${user} ${pass} ${code} +quit`;
+}
+
 export interface SteamCmdArgOptions {
   validate?: boolean;
   loginMode?: SteamCmdLoginMode;
@@ -96,47 +110,60 @@ export function countDistinctModIds(modIds: readonly number[]): number {
   return seen.size;
 }
 
-const LOGIN_PASSWORD_TOKEN_RE =
-  /(\+login\s+(?:"(?:\\.|[^"\\])*"|\S+)\s+)(?![+-])("(?:\\.|[^"\\])*"|\S+)/gi;
+const LOGIN_SECRETS_TOKEN_RE =
+  /(\+login\s+(?:"(?:\\.|[^"\\])*"|\S+)\s+)(?![+-])(?:"(?:\\.|[^"\\])*"|\S+)(\s+(?![+-])(?:"(?:\\.|[^"\\])*"|\S+))?/gi;
+
+function redactSecretValue(text: string, secret?: string): string {
+  if (!secret) {
+    return text;
+  }
+  const quoted = quoteSteamCmdArgument(secret);
+  const escaped = quoted.slice(1, -1);
+  let result = text.replaceAll(quoted, '"***"');
+  if (escaped && escaped !== secret) {
+    result = result.replaceAll(escaped, "***");
+  }
+  // Always redact even short secrets (<4); length checks previously leaked them.
+  return result.replaceAll(secret, "***");
+}
 
 /** Same as SteamCmdProcessRunner password redaction in log files. */
-export function redactPasswordInArguments(argumentsString: string, password?: string): string {
+export function redactPasswordInArguments(
+  argumentsString: string,
+  password?: string,
+  guardCode?: string,
+): string {
   if (!argumentsString) {
     return argumentsString;
   }
-  let result = argumentsString.replace(LOGIN_PASSWORD_TOKEN_RE, '$1"***"');
-  if (!password) {
-    return result;
-  }
-  const quoted = quoteSteamCmdArgument(password);
-  const escaped = quoted.slice(1, -1);
-  result = result.replaceAll(quoted, '"***"');
-  if (escaped && escaped !== password) {
-    result = result.replaceAll(escaped, "***");
-  }
-  return result.replaceAll(password, "***");
+  let result = argumentsString.replace(
+    LOGIN_SECRETS_TOKEN_RE,
+    (_m, prefix: string, guardPart?: string) =>
+      (guardPart ? `${prefix}"***" "***"` : `${prefix}"***"`),
+  );
+  result = redactSecretValue(result, password);
+  return redactSecretValue(result, guardCode);
 }
 
-/** Redact SteamCMD passwords and +login password tokens from live console chunks. */
-export function redactSteamCmdConsoleChunk(chunk: string, password?: string): string {
+/** Redact SteamCMD passwords and guard codes from live console chunks. */
+export function redactSteamCmdConsoleChunk(
+  chunk: string,
+  password?: string,
+  guardCode?: string,
+): string {
   if (!chunk) {
     return chunk;
   }
   let result = chunk.replace(
     /(\[调试\]\s*ProcessStartInfo\.Arguments:\s*)(.+)/g,
     (_m, prefix: string, argsPart: string) =>
-      `${prefix}${redactPasswordInArguments(argsPart, password)}`
+      `${prefix}${redactPasswordInArguments(argsPart, password, guardCode)}`
   );
-  result = result.replace(LOGIN_PASSWORD_TOKEN_RE, '$1"***"');
-  if (!password) {
-    return result;
-  }
-  const quoted = quoteSteamCmdArgument(password);
-  const escaped = quoted.slice(1, -1);
-  result = result.replaceAll(quoted, '"***"');
-  if (escaped && escaped !== password) {
-    result = result.replaceAll(escaped, "***");
-  }
-  // Always redact even short passwords (<4); length checks previously leaked them.
-  return result.replaceAll(password, "***");
+  result = result.replace(
+    LOGIN_SECRETS_TOKEN_RE,
+    (_m, prefix: string, guardPart?: string) =>
+      (guardPart ? `${prefix}"***" "***"` : `${prefix}"***"`),
+  );
+  result = redactSecretValue(result, password);
+  return redactSecretValue(result, guardCode);
 }

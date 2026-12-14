@@ -63,6 +63,19 @@ function severityTag(severity: PreflightIssue["severity"]): "success" | "warning
   }
   return "danger";
 }
+
+function severityLabel(severity: PreflightIssue["severity"]): string {
+  if (severity === "ok") {
+    return "通过";
+  }
+  if (severity === "warning") {
+    return "警告";
+  }
+  if (severity === "info") {
+    return "提示";
+  }
+  return "阻塞错误";
+}
 </script>
 
 <template>
@@ -91,7 +104,7 @@ function severityTag(severity: PreflightIssue["severity"]): "success" | "warning
         <el-table-column prop="category" label="类别" width="120" />
         <el-table-column label="结果" width="90">
           <template #default="{ row }">
-            <el-tag :type="severityTag(row.severity)" size="small">{{ row.severity }}</el-tag>
+            <el-tag :type="severityTag(row.severity)" size="small">{{ severityLabel(row.severity) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="message" label="详情" />

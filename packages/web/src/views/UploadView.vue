@@ -12,6 +12,7 @@ const MAX_BYTES = MAX_MIB * 1024 * 1024;
 const selectedFile = ref<File | null>(null);
 const uploadLoading = ref(false);
 const uploadResult = ref("");
+const uploadSuccess = ref<boolean | null>(null);
 const uploadWarning = ref("");
 const addToMissionList = ref(true);
 const writeCfg = ref(false);
@@ -27,6 +28,7 @@ const fileSizeLabel = computed(() => {
 function onFileChange(e: Event) {
   const input = e.target as HTMLInputElement;
   uploadResult.value = "";
+  uploadSuccess.value = null;
   uploadWarning.value = "";
   progressPct.value = 0;
   if (input.files && input.files.length > 0) {
@@ -52,12 +54,13 @@ async function doUpload() {
 
   uploadLoading.value = true;
   uploadResult.value = "";
+  uploadSuccess.value = null;
   uploadWarning.value = "";
   progressPct.value = 10;
   try {
     const client = store.getClient();
     if (!client) {
-      throw new Error("无连接");
+      throw new Error("未连接到主机服务");
     }
 
     progressPct.value = 40;
@@ -76,6 +79,7 @@ async function doUpload() {
         sharedServerWarning?: string | null;
         note?: string;
       };
+      uploadSuccess.value = true;
       uploadResult.value =
         `上传成功：${data.template ?? selectedFile.value.name}`
         + (data.overwritten ? "（已覆盖同名文件）" : "");
@@ -86,9 +90,11 @@ async function doUpload() {
         ElMessage.info(data.note);
       }
     } else {
+      uploadSuccess.value = false;
       uploadResult.value = `上传失败：${res.error ?? "未知错误"}`;
     }
   } catch (e: unknown) {
+    uploadSuccess.value = false;
     uploadResult.value = `上传异常：${e instanceof Error ? e.message : String(e)}`;
   } finally {
     uploadLoading.value = false;
@@ -98,7 +104,7 @@ async function doUpload() {
 
 <template>
   <div class="upload-page">
-    <h2>上传 PBO</h2>
+    <h2>上传地图任务 PBO</h2>
     <p class="hint">
       单文件上限 {{ MAX_MIB }} MiB；目标目录为服务器
       <code>MPMissions</code>。上传不会自动切换任务或重启服务器。
@@ -113,16 +119,16 @@ async function doUpload() {
           </span>
         </el-form-item>
 
-        <el-form-item label="加入任务列表">
+        <el-form-item label="加入地图任务列表">
           <el-switch v-model="addToMissionList" />
         </el-form-item>
 
-        <el-form-item label="写入服务器 cfg">
+        <el-form-item label="同时写入游戏配置（server.cfg）">
           <el-switch v-model="writeCfg" />
         </el-form-item>
 
         <el-form-item v-if="uploadLoading || progressPct > 0" label="进度">
-          <el-progress :percentage="progressPct" :status="uploadLoading ? undefined : 'success'" />
+          <el-progress :percentage="progressPct" :status="uploadLoading ? undefined : uploadSuccess === true ? 'success' : uploadSuccess === false ? 'exception' : undefined" />
         </el-form-item>
 
         <el-form-item>
@@ -135,7 +141,7 @@ async function doUpload() {
       <el-alert
         v-if="uploadResult"
         :title="uploadResult"
-        :type="uploadResult.includes('成功') ? 'success' : 'error'"
+        :type="uploadSuccess ? 'success' : 'error'"
         show-icon
         style="margin-top: 12px;"
       />

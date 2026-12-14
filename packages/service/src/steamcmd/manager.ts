@@ -6,6 +6,7 @@ import { EventEmitter } from "node:events";
 import { spawnConsoleCapture, type ConsoleCaptureHandle } from "./console-capture.js";
 import {
   buildDedicatedServerUpdateArguments,
+  buildGuardCodeLoginArguments,
   buildLoginClause,
   buildWorkshopDownloadArguments,
   redactPasswordInArguments,
@@ -587,6 +588,114 @@ export class SteamCmdManager extends EventEmitter {
     );
   }
 
+  /** 使用一次性 Steam Guard 令牌验证登录并写入本机缓存（令牌仅在内存使用，不落盘）。 */
+  async loginWithGuardCode(options: {
+    username: string;
+    password: string;
+    guardCode: string;
+    onOutput?: (line: string) => void;
+  }): Promise<{ authenticated: boolean; authState: SteamCmdAuthState; output: string }> {
+    const username = options.username.trim();
+    const password = options.password;
+    const guardCode = options.guardCode.replace(/\s+/g, "").trim();
+    if (!username) {
+      throw new Error("请填写 Steam 用户名。");
+    }
+    if (!password) {
+      throw new Error("令牌登录需要提供 Steam 密码（或先保存密码）。");
+    }
+    if (!guardCode) {
+      throw new Error("请输入 Steam Guard 令牌验证码。");
+    }
+
+    return this.withExclusiveLock(async (runId) => {
+      await this.ensureInstalled();
+      this.throwIfStaleOrAborted(runId);
+
+      this._authState = "password_login";
+      this.sessionOutput = "";
+      const startHint = "[登录] 使用用户名、密码与一次性 Steam Guard 令牌验证登录...\n";
+      this.appendSessionOutput(startHint);
+      this.emit("output", startHint);
+      options.onOutput?.(startHint);
+
+      const args = buildGuardCodeLoginArguments(username, password, guardCode);
+      const sessionLogPath = this.createSessionLogPath();
+      let combined = "";
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        this.kill();
+      }, 120_000);
+
+      let exitCode: number | null = null;
+      try {
+        exitCode = await this.runCapturedProcess(
+          runId,
+          args,
+          (chunk) => {
+            combined += chunk;
+            options.onOutput?.(chunk);
+          },
+          false,
+          { password, guardCode },
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+
+      this.throwIfStaleOrAborted(runId);
+      this.writeSessionLogFile(
+        sessionLogPath,
+        {
+          console: combined,
+          exitCode,
+          exePath: resolveSteamCmdPath(this.installDir),
+          argumentsString: args,
+        },
+        {},
+        { password, guardCode },
+      );
+
+      if (timedOut) {
+        this._authState = "guard_timeout";
+        throw new Error("SteamCMD 令牌验证超时，请检查网络连接或稍后重试。");
+      }
+      if (/Rate Limit Exceeded/i.test(combined)) {
+        this._authState = "auth_failed";
+        throw new Error("Steam 登录尝试过于频繁（Rate Limit Exceeded），请稍后再试。");
+      }
+      if (/Invalid Login Auth Code|Two-factor code mismatch/i.test(combined)) {
+        this._authState = "auth_failed";
+        throw new Error("Steam Guard 令牌无效或已过期，请刷新手机/邮箱验证码后重试。");
+      }
+      if (detectAuthStateFromOutput(combined) === "auth_failed") {
+        this._authState = "auth_failed";
+        throw new Error("Steam 账号或密码错误，登录失败。");
+      }
+      if (this.needsSteamGuard(combined)) {
+        this._authState = "waiting_guard";
+        throw new Error("仍需 Steam Guard 验证（令牌可能已过期），请刷新动态码后重试。");
+      }
+
+      const succeeded =
+        exitCode === 0
+        || /Logged in OK|Logging in user[^\r\n]*\.\.\.\s*OK|Waiting for user info\.\.\.\s*OK/i.test(combined);
+      if (succeeded) {
+        this._authState = "authenticated";
+        this.emit("complete", combined);
+        return {
+          authenticated: true,
+          authState: this._authState,
+          output: combined,
+        };
+      }
+
+      this._authState = "auth_failed";
+      throw new Error(`SteamCMD 令牌登录失败（退出码 ${exitCode ?? "null"}）`);
+    });
+  }
+
   /** 使用与 C# ProcessStartInfo.Arguments 相同的参数字符串启动 SteamCMD。 */
   private async runSteamCmdArguments(
     runId: number,
@@ -671,9 +780,12 @@ export class SteamCmdManager extends EventEmitter {
     argumentsString: string,
     onChunk: (chunk: string) => void,
     stopOnGuard = false,
+    secrets?: { password?: string; guardCode?: string },
   ): Promise<number | null> {
     this.throwIfStaleOrAborted(runId);
     let guardPending = false, authTail = "";
+    const password = secrets?.password ?? this._password;
+    const guardCode = secrets?.guardCode;
     const exePath = resolveSteamCmdPath(this.installDir);
     const capture = await spawnConsoleCapture(
       exePath,
@@ -682,7 +794,8 @@ export class SteamCmdManager extends EventEmitter {
       (chunk) => {
         const clean = redactSteamCmdConsoleChunk(
           sanitizeSteamCmdOutput(chunk),
-          this._password,
+          password,
+          guardCode,
         );
         this.appendSessionOutput(clean);
         this.emit("output", clean);
@@ -693,7 +806,7 @@ export class SteamCmdManager extends EventEmitter {
         }
       },
       this.installDir,
-      { password: this._password },
+      { password, guardCode },
     );
     this.activeCapture = capture;
     try {
@@ -716,8 +829,13 @@ export class SteamCmdManager extends EventEmitter {
     logFilePath: string,
     capture: SessionRunCapture,
     flags: { isWorkshop?: boolean; isAppUpdate?: boolean },
+    secrets?: { password?: string; guardCode?: string },
   ): void {
-    const safeArgs = redactPasswordInArguments(capture.argumentsString, this._password);
+    const safeArgs = redactPasswordInArguments(
+      capture.argumentsString,
+      secrets?.password ?? this._password,
+      secrets?.guardCode,
+    );
     const success =
       capture.exitCode === 0 ||
       this.isSteamCmdOutputSuccess(capture.console, flags);

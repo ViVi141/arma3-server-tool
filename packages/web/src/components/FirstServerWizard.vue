@@ -13,7 +13,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
-  completed: [uuid: string];
+  completed: [uuid: string, targetTab?: string];
 }>();
 
 const store = useConnectionsStore();
@@ -33,6 +33,7 @@ const rconPassword = ref("");
 const rconHost = ref("127.0.0.1");
 const steamUsername = ref("");
 const steamPassword = ref("");
+const steamGuardCode = ref("");
 const steamCmdStatusText = ref("未检测");
 
 const STEPS = ["欢迎", "目录", "基本", "安全", "SteamCMD", "完成"];
@@ -53,6 +54,7 @@ function resetForm() {
   rconHost.value = "127.0.0.1";
   steamUsername.value = "";
   steamPassword.value = "";
+  steamGuardCode.value = "";
   steamCmdStatusText.value = "未检测";
 }
 
@@ -104,6 +106,9 @@ function canNext(): boolean {
     if (needsServerDirForSteamCmd() && !serverDir.value.trim()) {
       return false;
     }
+    if (installDedicatedOnFinish.value && !steamUsername.value.trim()) {
+      return false;
+    }
   }
   return true;
 }
@@ -116,6 +121,10 @@ function nextStep() {
     }
     if (step.value === 4 && needsServerDirForSteamCmd() && !serverDir.value.trim()) {
       ElMessage.warning("安装专用服务器或写入游戏配置前须填写服务器目录");
+      return;
+    }
+    if (step.value === 4 && installDedicatedOnFinish.value && !steamUsername.value.trim()) {
+      ElMessage.warning("安装/更新专用服务器需要填写 Steam 账号（若已有现成服务端目录，可取消勾选下方「完成后安装/更新专用服务器」）");
       return;
     }
     ElMessage.warning("请填写必填项");
@@ -151,7 +160,7 @@ async function refreshSteamCmdStatus() {
   try {
     const client = store.getClient();
     if (!client) {
-      steamCmdStatusText.value = "未连接 Service";
+      steamCmdStatusText.value = "未连接到后端服务";
       return;
     }
     const res = await client.steamCmdStatus();
@@ -164,11 +173,13 @@ async function refreshSteamCmdStatus() {
   }
 }
 
-async function runPostSetupTasks(uuid: string, dir: string): Promise<void> {
+async function runPostSetupTasks(uuid: string, dir: string): Promise<boolean> {
   const client = store.getClient();
   if (!client) {
-    return;
+    return false;
   }
+
+  const shouldInstallDedicated = installDedicatedOnFinish.value && Boolean(dir);
 
   if (steamUsername.value.trim() || steamPassword.value || dir) {
     const settingsBody: {
@@ -188,8 +199,33 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<void> {
     await client.saveSteamCmdSettings(settingsBody);
   }
 
+  if (
+    shouldInstallDedicated
+    && steamGuardCode.value.trim()
+    && steamUsername.value.trim()
+    && steamPassword.value
+  ) {
+    try {
+      const guardRes = await client.loginSteamCmdWithCode({
+        username: steamUsername.value.trim(),
+        password: steamPassword.value,
+        guardCode: steamGuardCode.value.trim(),
+        switchToCached: true,
+      });
+      if (!guardRes.success) {
+        ElMessage.warning(guardRes.error ?? "Steam Guard 令牌验证未通过，请在 SteamCMD 页重试");
+        return true;
+      }
+    } catch (e) {
+      ElMessage.warning(e instanceof Error ? e.message : "Steam Guard 令牌验证未通过，请在 SteamCMD 页重试");
+      return true;
+    } finally {
+      steamGuardCode.value = "";
+    }
+  }
+
   const commands: AutomationCommand[] = [];
-  if (installDedicatedOnFinish.value && dir) {
+  if (shouldInstallDedicated) {
     if (writeCfgOnFinish.value) {
       commands.push({ action: "first_server_setup" });
     } else {
@@ -203,7 +239,7 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<void> {
   }
 
   if (commands.length === 0) {
-    return;
+    return false;
   }
 
   const taskRes = await client.submitTask({
@@ -214,7 +250,7 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<void> {
   const taskId = taskRes.data && "taskId" in taskRes.data ? taskRes.data.taskId : undefined;
   if (!taskId) {
     ElMessage.warning("后台任务已提交，请到 SteamCMD 页查看进度");
-    return;
+    return shouldInstallDedicated;
   }
 
   const isQuickTask = commands.length === 1 && commands[0].action === "ensure_steamcmd";
@@ -226,10 +262,11 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<void> {
     } else {
       ElMessage.warning(msg);
     }
-    return;
+    return false;
   }
 
   ElMessage.info("SteamCMD / 专用服务器任务已在后台运行，请到 SteamCMD 页查看日志（可能需要 Steam Guard）");
+  return true;
 }
 
 async function finish() {
@@ -273,8 +310,8 @@ async function finish() {
         },
         battleye: {
           rconPassword: rconPassword.value,
-          // BattlEye requires RConPort to differ from the game port.
-          rconPort: port.value < 65535 ? port.value + 1 : port.value - 1,
+          // BattlEye requires RConPort to avoid game port and +1/+2/+4 (prefer +3).
+          rconPort: port.value <= 65532 ? port.value + 3 : port.value - 1,
           rconHost: rconHost.value.trim() || "127.0.0.1",
           bePath: "BattlEye",
         },
@@ -285,11 +322,15 @@ async function finish() {
       throw new Error(patchRes.error ?? "保存配置失败");
     }
 
-    await runPostSetupTasks(uuid, dir);
+    const shouldOpenSteamCmd = await runPostSetupTasks(uuid, dir);
 
-    emit("completed", uuid);
+    emit("completed", uuid, shouldOpenSteamCmd ? "steamcmd" : undefined);
     close();
-    ElMessage.success("首服配置已创建");
+    ElMessage.success(
+      shouldOpenSteamCmd
+        ? "首服配置已创建，已切换到 SteamCMD 页查看安装进度"
+        : "首服配置已创建"
+    );
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : "创建失败");
   } finally {
@@ -339,6 +380,9 @@ async function finish() {
             mode="directory"
             placeholder="如 D:\Games\Arma3Server"
           />
+          <p v-if="serverDir.trim() && hasNonAsciiPath(serverDir.trim())" class="wizard-error">
+            路径不能包含中文或非 ASCII 字符，请改用英文路径（如 D:\Games\Arma3Server）。
+          </p>
         </el-form-item>
       </el-form>
       <p class="wizard-hint">专用服务器游戏目录，存放 arma3server、server.cfg、任务等，不是 Workshop 模组目录。</p>
@@ -373,7 +417,7 @@ async function finish() {
           <el-input v-model="rconHost" placeholder="127.0.0.1" />
         </el-form-item>
       </el-form>
-      <p class="wizard-hint">RCon 端口默认与游戏端口相同（{{ port }}）。远程控制页可后续修改。</p>
+      <p class="wizard-hint">RCon 端口默认设为 {{ port <= 65532 ? port + 3 : port - 1 }}（须避开游戏端口及 +1/+2/+4）。后续可在「配置 → 安全」中修改。</p>
     </div>
 
     <div v-else-if="step === 4" class="wizard-body" data-testid="wizard-steamcmd-step">
@@ -385,7 +429,11 @@ async function finish() {
         <el-form-item label="Steam 密码">
           <el-input v-model="steamPassword" type="password" show-password placeholder="可选，保存后不会回显" />
         </el-form-item>
+        <el-form-item label="Steam 令牌">
+          <el-input v-model="steamGuardCode" maxlength="16" placeholder="选填：手机/邮箱动态验证码（仅本次使用，不保存）" />
+        </el-form-item>
       </el-form>
+      <p class="wizard-hint">若本机已有 Arma 3 专用服务器目录，取消勾选下方「完成后安装/更新专用服务器」即可直接纳管。</p>
       <div class="wizard-checks">
         <el-checkbox v-model="ensureSteamCmdOnFinish" :disabled="installDedicatedOnFinish" data-testid="wizard-opt-ensure-steamcmd">
           完成后下载 SteamCMD（若未安装）
@@ -402,7 +450,7 @@ async function finish() {
         :closable="false"
         show-icon
         title="Steam Guard"
-        description="若任务失败，请到控制台 SteamCMD 页查看日志，或在有窗口模式下完成一次登录。"
+        description="若需要手机/邮箱动态令牌验证，请前往「工坊 → SteamCMD」页使用一次性令牌验证并缓存登录（也可在手机 Steam App 点击批准）。"
         style="margin-top: 12px;"
       />
     </div>
@@ -410,9 +458,9 @@ async function finish() {
     <div v-else class="wizard-body">
       <p class="wizard-lead">即将创建配置包：</p>
       <dl class="wizard-summary">
-        <dt>名称</dt><dd>{{ configName.trim() }}</dd>
+        <dt>配置名称</dt><dd>{{ configName.trim() }}</dd>
         <dt>目录</dt><dd>{{ serverDir.trim() || "（未填写）" }}</dd>
-        <dt>主机名</dt><dd>{{ hostname.trim() }}</dd>
+        <dt>服务器名</dt><dd>{{ hostname.trim() }}</dd>
         <dt>端口</dt><dd>{{ port }}</dd>
         <dt>SteamCMD</dt>
         <dd>
@@ -420,7 +468,7 @@ async function finish() {
           <span v-else-if="ensureSteamCmdOnFinish">仅下载 SteamCMD</span>
           <span v-else>跳过</span>
         </dd>
-        <dt>写 cfg</dt><dd>{{ writeCfgOnFinish ? "是" : "否" }}</dd>
+        <dt>写入游戏配置</dt><dd>{{ writeCfgOnFinish ? "是" : "否" }}</dd>
       </dl>
     </div>
 
@@ -511,4 +559,5 @@ async function finish() {
   margin: 0;
   word-break: break-all;
 }
+.wizard-error { font-size: 12px; color: var(--el-color-danger); margin: 4px 0 0; }
 </style>

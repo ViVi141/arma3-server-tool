@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from "vue-router";
+import { createClient } from "@a3st/api-client";
 import ServerConsoleView from "../views/ServerConsoleView.vue";
 import {
   SAME_ORIGIN_CONNECTION_ID,
@@ -61,13 +62,47 @@ export const router = createRouter({
 });
 
 let initialWebAutoRouteDone = false;
+let initialDesktopAutoRouteDone = false;
+
+async function isDesktopLocalHealthy(baseUrl: string, token?: string): Promise<boolean> {
+  const client = createClient(baseUrl, token);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await client.health();
+      if (res.success) {
+        return true;
+      }
+    } catch {
+      /* retry once on cold-start */
+    }
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+  }
+  return false;
+}
 
 router.beforeEach(async (to) => {
-  if (isElectron() || isMobile) {
+  if (isMobile) {
     return true;
   }
 
   const store = useConnectionsStore();
+
+  if (isElectron()) {
+    if (!initialDesktopAutoRouteDone && to.path === "/connections") {
+      initialDesktopAutoRouteDone = true;
+      await store.syncLocalFromElectronSettings();
+      if (store.connections.length === 1 && store.connections[0].id === "local") {
+        const local = store.connections[0];
+        if (await isDesktopLocalHealthy(local.baseUrl, local.token)) {
+          store.setActive(local.id);
+          return { path: `/console/${local.id}/dashboard` };
+        }
+      }
+    }
+    return true;
+  }
 
   // 进入同源控制台时，刷新一次 authStatus 以恢复内存中的 CSRF Token 并校验会话有效性。
   if (to.params.connectionId === SAME_ORIGIN_CONNECTION_ID) {
