@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { resolveConfiguredPath } from "../util/user-path.js";
 import { writePrivateJsonFile } from "../util/private-file.js";
@@ -14,6 +15,10 @@ export interface SteamCmdSettings {
   loginMode: SteamCmdLoginMode;
   workshopRoot: string;
   serverInstallPath: string;
+  /** 应用内 HTTP/HTTPS 代理（同时用于 Steam Web API 与 SteamCMD 子进程）。 */
+  proxyUrl: string;
+  /** 应用内优选 hosts 映射（hostname -> IP），无需管理员权限改系统 hosts。 */
+  hostOverrides: Record<string, string>;
 }
 
 const DEFAULTS: SteamCmdSettings = {
@@ -22,7 +27,52 @@ const DEFAULTS: SteamCmdSettings = {
   loginMode: "password",
   workshopRoot: "",
   serverInstallPath: "",
+  proxyUrl: "",
+  hostOverrides: {},
 };
+
+const VALID_HOSTNAME_RE = /^[a-z0-9.-]+$/i;
+
+export function normalizeProxyUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "";
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("代理地址格式无效，请填写完整的 http:// 或 https:// 地址");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("代理协议仅支持 http:// 或 https://");
+  }
+  return trimmed;
+}
+
+export function normalizeHostOverrides(
+  raw: Record<string, string> | undefined,
+): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [rawHost, rawIp] of Object.entries(raw)) {
+    const host = rawHost.trim().toLowerCase();
+    const ip = typeof rawIp === "string" ? rawIp.trim() : "";
+    if (!host || !ip) {
+      continue;
+    }
+    if (!VALID_HOSTNAME_RE.test(host)) {
+      throw new Error(`无效的域名: ${rawHost}`);
+    }
+    if (net.isIP(ip) === 0) {
+      throw new Error(`无效的 IP 地址 (${host}): ${ip}`);
+    }
+    result[host] = ip;
+  }
+  return result;
+}
 
 const WORKSHOP_CONTENT_REL = path.join("steamapps", "workshop", "content", "107410");
 
@@ -46,6 +96,10 @@ export class SteamCmdSettingsStore {
         loginMode: normalizeLoginMode(raw.loginMode),
         workshopRoot: raw.workshopRoot ?? DEFAULTS.workshopRoot,
         serverInstallPath: raw.serverInstallPath ?? DEFAULTS.serverInstallPath,
+        proxyUrl: typeof raw.proxyUrl === "string" ? raw.proxyUrl.trim() : DEFAULTS.proxyUrl,
+        hostOverrides: raw.hostOverrides && typeof raw.hostOverrides === "object"
+          ? normalizeHostOverridesSafe(raw.hostOverrides)
+          : {},
       };
     } catch {
       return { ...DEFAULTS };
@@ -67,6 +121,10 @@ export class SteamCmdSettingsStore {
         : current.loginMode,
       workshopRoot: partial.workshopRoot ?? current.workshopRoot,
       serverInstallPath: partial.serverInstallPath ?? current.serverInstallPath,
+      proxyUrl: partial.proxyUrl !== undefined ? normalizeProxyUrl(partial.proxyUrl) : current.proxyUrl,
+      hostOverrides: partial.hostOverrides !== undefined
+        ? normalizeHostOverrides(partial.hostOverrides)
+        : current.hostOverrides,
     };
     this.save(merged);
     return merged;
@@ -105,6 +163,16 @@ export interface SteamCmdSettingsView {
   serverInstallPath: string;
   steamCmdDir: string;
   workshopModCount: number;
+  proxyUrl: string;
+  hostOverrides: Record<string, string>;
+}
+
+function normalizeHostOverridesSafe(raw: Record<string, string>): Record<string, string> {
+  try {
+    return normalizeHostOverrides(raw);
+  } catch {
+    return {};
+  }
 }
 
 export function toSteamCmdSettingsView(
@@ -119,5 +187,7 @@ export function toSteamCmdSettingsView(
     serverInstallPath: settings.serverInstallPath,
     steamCmdDir,
     workshopModCount: countWorkshopMods(settings.workshopRoot),
+    proxyUrl: settings.proxyUrl,
+    hostOverrides: { ...settings.hostOverrides },
   };
 }

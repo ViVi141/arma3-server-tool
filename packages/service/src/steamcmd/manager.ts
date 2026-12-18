@@ -81,6 +81,7 @@ export class SteamCmdManager extends EventEmitter {
   private _authState: SteamCmdAuthState = "idle";
   private _workshopRoot = "";
   private _serverInstallPath = "";
+  private _proxyUrl = "";
   private sessionOutput = "";
   private latestSessionLogPath = "";
   private _aborted = false;
@@ -135,6 +136,14 @@ export class SteamCmdManager extends EventEmitter {
     const next = serverInstallPath.trim();
     this.assertSettingsMutable(next !== this._serverInstallPath);
     this._serverInstallPath = next;
+  }
+
+  setProxyUrl(proxyUrl: string): void {
+    this._proxyUrl = proxyUrl.trim();
+  }
+
+  get proxyUrl(): string {
+    return this._proxyUrl;
   }
 
   get workshopRoot(): string {
@@ -609,7 +618,7 @@ export class SteamCmdManager extends EventEmitter {
     }
 
     return this.withExclusiveLock(async (runId) => {
-      await this.ensureInstalled();
+      await this.ensureInstalledBody(runId);
       this.throwIfStaleOrAborted(runId);
 
       this._authState = "password_login";
@@ -806,7 +815,7 @@ export class SteamCmdManager extends EventEmitter {
         }
       },
       this.installDir,
-      { password, guardCode },
+      { password, guardCode, proxyUrl: this._proxyUrl || undefined },
     );
     this.activeCapture = capture;
     try {

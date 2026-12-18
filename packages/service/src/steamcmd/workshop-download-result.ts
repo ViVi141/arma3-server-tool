@@ -7,7 +7,7 @@
 const SUCCESS_ITEM_PATTERNS: RegExp[] = [
   /Success\.\s+Downloaded item\s+(\d+)/gi,
   /Success\.\s+File\s+exists\s+up\s+to\s+date\s*\(?\s*(\d+)/gi,
-  /Downloading item (\d+)[\s\S]*?Result: Success/gi,
+  /Downloading item (\d+)(?:(?!Downloading item|ERROR!)[\s\S])*?Result: Success/gi,
   /Item (\d+) downloaded successfully/gi,
   /(\d+)\s*[:\-]\s*up[\s-]*to[\s-]*date/gi,
 ];

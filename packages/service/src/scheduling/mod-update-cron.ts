@@ -39,78 +39,79 @@ export async function runScheduledModUpdate(
       message: "已有模组定时更新在进行，本次跳过",
     };
   }
-
-  const config = app.configStore.load(uuid);
-  if (!config) {
-    return { success: false, message: "未找到配置" };
-  }
-
-  const enabledIds = [...new Set((config.mods?.enabledIds ?? []).filter((id) => id > 0))];
-  if (!enabledIds.length) {
-    return { success: true, message: "无已启用模组，跳过检查" };
-  }
-
-  // 尽量带上本地路径，便于 resolveUpdateStatus 判断 outdated
-  let localMods: { modId: number; path?: string; updatedAt?: string }[] = [];
-  try {
-    if (collectModPaths(app, config).length) {
-      const scanned = scanModsForConfig(app, config, { skipSize: true, skipBikey: true });
-      localMods = scanned
-        .filter((m) => m.workshopId > 0)
-        .map((m) => ({
-          modId: m.workshopId,
-          path: m.path || undefined,
-          updatedAt: m.updatedTime && m.updatedTime !== "-" ? m.updatedTime : undefined,
-        }));
-    }
-  } catch {
-    localMods = [];
-  }
-
-  let details;
-  try {
-    details = await fetchWorkshopModDetails(enabledIds, localMods);
-  } catch (err) {
-    return {
-      success: false,
-      message: `检查 Workshop 更新失败: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-
-  const outdatedIds = details
-    .filter((d) => d.updateStatus === "outdated" || d.updateStatus === "missing")
-    .map((d) => d.modId);
-
-  if (!outdatedIds.length) {
-    return {
-      success: true,
-      message: `已检查 ${enabledIds.length} 个启用模组，全部最新`,
-      outdatedIds: [],
-    };
-  }
-
-  const inQuiet = isInQuietHours(options.quietHoursStart, options.quietHoursEnd);
-  if (inQuiet) {
-    app.log.info(
-      { uuid, outdatedIds, quietHoursStart: options.quietHoursStart, quietHoursEnd: options.quietHoursEnd },
-      "模组有更新但处于禁更窗，仅记录不下载",
-    );
-    return {
-      success: true,
-      message:
-        `发现 ${outdatedIds.length} 个模组需更新 (${outdatedIds.join(", ")})，`
-        + `当前处于禁更窗 ${options.quietHoursStart}-${options.quietHoursEnd}，已跳过下载`,
-      outdatedIds,
-      skippedQuietHours: true,
-    };
-  }
-
   modUpdateInFlight = true;
+
   const stoppedUuids: string[] = [];
   const previouslyRunning: string[] = [];
   const restartedUuids: string[] = [];
+  let outdatedIds: number[] = [];
   let result: ModUpdateCronResult;
   try {
+    const config = app.configStore.load(uuid);
+    if (!config) {
+      return { success: false, message: "未找到配置" };
+    }
+
+    const enabledIds = [...new Set((config.mods?.enabledIds ?? []).filter((id) => id > 0))];
+    if (!enabledIds.length) {
+      return { success: true, message: "无已启用模组，跳过检查" };
+    }
+
+    // 尽量带上本地路径，便于 resolveUpdateStatus 判断 outdated
+    let localMods: { modId: number; path?: string; updatedAt?: string }[] = [];
+    try {
+      if (collectModPaths(app, config).length) {
+        const scanned = scanModsForConfig(app, config, { skipSize: true, skipBikey: true });
+        localMods = scanned
+          .filter((m) => m.workshopId > 0)
+          .map((m) => ({
+            modId: m.workshopId,
+            path: m.path || undefined,
+            updatedAt: m.updatedTime && m.updatedTime !== "-" ? m.updatedTime : undefined,
+          }));
+      }
+    } catch {
+      localMods = [];
+    }
+
+    let details;
+    try {
+      details = await fetchWorkshopModDetails(enabledIds, localMods);
+    } catch (err) {
+      return {
+        success: false,
+        message: `检查 Workshop 更新失败: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+
+    outdatedIds = details
+      .filter((d) => d.updateStatus === "outdated" || d.updateStatus === "missing")
+      .map((d) => d.modId);
+
+    if (!outdatedIds.length) {
+      return {
+        success: true,
+        message: `已检查 ${enabledIds.length} 个启用模组，全部最新`,
+        outdatedIds: [],
+      };
+    }
+
+    const inQuiet = isInQuietHours(options.quietHoursStart, options.quietHoursEnd);
+    if (inQuiet) {
+      app.log.info(
+        { uuid, outdatedIds, quietHoursStart: options.quietHoursStart, quietHoursEnd: options.quietHoursEnd },
+        "模组有更新但处于禁更窗，仅记录不下载",
+      );
+      return {
+        success: true,
+        message:
+          `发现 ${outdatedIds.length} 个模组需更新 (${outdatedIds.join(", ")})，`
+          + `当前处于禁更窗 ${options.quietHoursStart}-${options.quietHoursEnd}，已跳过下载`,
+        outdatedIds,
+        skippedQuietHours: true,
+      };
+    }
+
     const servers = app.configStore.listServers();
     for (const server of servers) {
       const cfg = app.configStore.load(server.uuid);

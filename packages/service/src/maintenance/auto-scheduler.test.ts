@@ -57,4 +57,26 @@ describe("自动维护调度", () => {
     expect(executor.submit).toHaveBeenCalledTimes(2);
     expect(app.log.error).toHaveBeenCalledTimes(1);
   });
+  it("waiting_policy 结束后递增 generation，窗口恢复时生成新 requestId 重新提交", async () => {
+    const discoveries = [discovery(1, "a")];
+    const prior = { state: "waiting_policy", recovery: { version: 1, request: { serverUuid: "a", keys: [key(1)], retryOf: null } } };
+    const { executor: ex0, scheduler: s0 } = harness({ a: { maintenance: policy() } }, discoveries, []);
+    await s0.runOnce();
+    const firstId = vi.mocked(ex0.submit).mock.calls[0]?.[2];
+
+    const { executor: ex1, scheduler: s1 } = harness({ a: { maintenance: policy() } }, discoveries, [prior]);
+    await s1.runOnce();
+    const secondId = vi.mocked(ex1.submit).mock.calls[0]?.[2];
+    expect(firstId).toMatch(/^auto-[a-f0-9]{40}$/);
+    expect(secondId).toMatch(/^auto-[a-f0-9]{40}$/);
+    expect(secondId).not.toBe(firstId);
+  });
+  it("异步 work 拒绝时记录日志而不触发未捕获异常", async () => {
+    const discoveries = [discovery(1, "a")];
+    const { app, executor, scheduler } = harness({ a: { maintenance: policy() } }, discoveries);
+    vi.mocked(executor.submit).mockReturnValueOnce({ batch: { id: "b1" } as never, work: Promise.reject(new Error("journal write failed")) });
+    await expect(scheduler.runOnce()).resolves.toBeUndefined();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(app.log.error).toHaveBeenCalled();
+  });
 });

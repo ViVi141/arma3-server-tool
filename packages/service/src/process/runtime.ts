@@ -140,7 +140,10 @@ export async function collectProcessRuntimes(executableNames: string[], knownPid
         const comm = (await fs.readFile(`/proc/${id}/comm`, "utf8")).trim();
         // Linux comm 最多 15 字节，完整身份仍由后面的 exe/argv/session 验证。
         if (names.some((name) => name.slice(0, 15) === comm)) candidates.add(Number(id));
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return { complete: false, processes: [], unknownPids: pids }; }
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "ENOENT" && code !== "ESRCH") return { complete: false, processes: [], unknownPids: pids };
+      }
     }
     const result: RuntimeInventory = { complete: true, processes: [], unknownPids: [] };
     for (const pid of candidates) {

@@ -5,7 +5,7 @@ import ArkTechPanel from "@/components/console/ArkTechPanel.vue";
 import { ref, computed, onMounted } from "vue";
 import { ElMessage } from "element-plus";
 import { useConnectionsStore } from "@/stores/connections";
-import type { AutomationCommand, AsyncTaskResponse } from "@a3st/api-client";
+import type { AutomationCommand, AsyncTaskResponse, SteamNetworkOptimizeResult } from "@a3st/api-client";
 import TerminalOutput from "@/components/TerminalOutput.vue";
 import PathInput from "@/components/PathInput.vue";
 import { pollTaskSucceeded, pollTaskCancelled, resolvePollTaskMessage } from "@/utils/taskSteps";
@@ -31,14 +31,45 @@ const currentServerDir = ref("");
 const busy = ref(false);
 const activeTaskId = ref("");
 const cancelling = ref(false);
+const proxyUrl = ref("");
+const hostOverrides = ref<Record<string, string>>({});
+const optimizingNetwork = ref(false);
+const optimizeResult = ref<SteamNetworkOptimizeResult | null>(null);
+
+const KNOWN_STEAM_HOSTS = [
+  { host: "api.steampowered.com", label: "Steam Web API（模组详情/更新）" },
+  { host: "steamcdn-a.akamaihd.net", label: "SteamCMD 下载 CDN" },
+  { host: "steamcommunity.com", label: "Steam 社区（详情回退）" },
+  { host: "media.steampowered.com", label: "Steam 媒体/更新资源" },
+  { host: "cdn.cloudflare.steamstatic.com", label: "Steam 静态/内容 CDN" },
+];
+
+const networkRows = computed(() => {
+  const probedByHost = new Map(
+    (optimizeResult.value?.domains ?? []).map((d) => [d.host, d]),
+  );
+  return KNOWN_STEAM_HOSTS.map(({ host, label }) => {
+    const probed = probedByHost.get(host);
+    const activeIp = hostOverrides.value[host] || probed?.bestIp || "";
+    return {
+      host,
+      label,
+      activeIp,
+      latencyMs: probed?.bestLatencyMs ?? null,
+      probed: Boolean(probed),
+    };
+  });
+});
+
+const hasHostOverrides = computed(() => Object.keys(hostOverrides.value).length > 0);
 
 const baseUrl = computed(() => store.active?.baseUrl ?? "");
 const apiToken = computed(() => store.active?.token ?? "");
 
-onMounted(() => {
+onMounted(async () => {
   loadStatus();
-  loadConfig();
-  loadSteamCmdSettings();
+  await loadSteamCmdSettings();
+  await loadConfig();
 });
 
 async function loadSteamCmdSettings() {
@@ -60,6 +91,8 @@ async function loadSteamCmdSettings() {
     hasSavedPassword.value = Boolean(data.hasPassword);
     loginMode.value = data.loginMode === "cached" ? "cached" : "password";
     workshopCount.value = String(data.workshopModCount ?? 0);
+    proxyUrl.value = data.proxyUrl ?? "";
+    hostOverrides.value = data.hostOverrides ? { ...data.hostOverrides } : {};
   } catch {
     /* ignore */
   }
@@ -77,10 +110,12 @@ async function saveSteamCmdSettings() {
       username?: string;
       password?: string;
       loginMode: "cached" | "password";
+      proxyUrl: string;
     } = {
       workshopRoot: workshopRoot.value.trim(),
       serverInstallPath: serverInstallPath.value.trim(),
       loginMode: loginMode.value,
+      proxyUrl: proxyUrl.value.trim(),
     };
     if (steamUser.value.trim()) {
       body.username = steamUser.value.trim();
@@ -93,10 +128,81 @@ async function saveSteamCmdSettings() {
       throw new Error(res.error ?? "保存失败");
     }
     workshopCount.value = String(res.data.workshopModCount ?? 0);
+    hasSavedPassword.value = Boolean(res.data.hasPassword ?? (hasSavedPassword.value || body.password));
+    proxyUrl.value = res.data.proxyUrl ?? proxyUrl.value.trim();
+    if (res.data.hostOverrides) {
+      hostOverrides.value = { ...res.data.hostOverrides };
+    }
     steamPwd.value = "";
     ElMessage.success("SteamCMD 设置已保存");
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "保存失败");
+  }
+}
+
+async function runNetworkOptimize() {
+  const client = store.getClient();
+  if (!client) {
+    return;
+  }
+  optimizingNetwork.value = true;
+  try {
+    const res = await client.optimizeSteamNetwork({ apply: true });
+    if (!res.success || !res.data) {
+      throw new Error(res.error ?? "测速失败");
+    }
+    optimizeResult.value = res.data;
+    if (res.data.applied) {
+      await loadSteamCmdSettings();
+      const count = Object.keys(res.data.recommendedOverrides ?? {}).length;
+      if (count > 0) {
+        ElMessage.success(res.data.message ?? `已优选 ${count} 个节点并应用`);
+      } else {
+        ElMessage.warning(res.data.message ?? "未能探测到可用直连节点，请尝试配置代理");
+      }
+    } else {
+      ElMessage.warning(res.data.message ?? "测速完成，但未应用（SteamCMD 正在运行）");
+    }
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : "网络优选失败");
+  } finally {
+    optimizingNetwork.value = false;
+  }
+}
+
+async function clearHostOverrides() {
+  const client = store.getClient();
+  if (!client) {
+    return;
+  }
+  try {
+    const res = await client.saveSteamCmdSettings({ hostOverrides: {} });
+    if (!res.success) {
+      throw new Error(res.error ?? "清除失败");
+    }
+    hostOverrides.value = {};
+    optimizeResult.value = null;
+    ElMessage.success("已清除应用内优选节点，恢复系统默认 DNS");
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : "清除失败");
+  }
+}
+
+async function copyHostsSnippet() {
+  const snippet =
+    optimizeResult.value?.hostsSnippet
+    || (hasHostOverrides.value
+      ? ["# A3ST Steam Hosts", ...Object.entries(hostOverrides.value).map(([h, ip]) => `${ip} ${h}`)].join("\n")
+      : "");
+  if (!snippet) {
+    ElMessage.warning("暂无可复制的优选节点规则");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(snippet);
+    ElMessage.success("已复制 hosts 规则到剪贴板");
+  } catch {
+    ElMessage.warning("无法自动写入剪贴板，请手动复制");
   }
 }
 
@@ -109,8 +215,11 @@ async function loadConfig() {
     const res = await client.getConfig(props.serverUuid);
     if (res.success) {
       const cfg = res.data as Record<string, unknown>;
-      currentServerDir.value = ((cfg.server as Record<string, unknown>)?.serverDir as string) ?? "-";
-      serverInstallPath.value = currentServerDir.value;
+      const dir = ((cfg.server as Record<string, unknown>)?.serverDir as string)?.trim() ?? "";
+      currentServerDir.value = dir || "-";
+      if (!serverInstallPath.value.trim() && dir) {
+        serverInstallPath.value = dir;
+      }
     }
   } catch {
     /* ignore */
@@ -131,6 +240,9 @@ async function submitAsyncTask(commands: AutomationCommand[], label: string) {
       async: true,
       commands,
     });
+    if (!res.success || !res.data) {
+      throw new Error(res.error ?? "任务提交失败");
+    }
     const taskId = (res.data as AsyncTaskResponse).taskId;
     if (!taskId) {
       ElMessage.warning("未收到任务 ID");
@@ -263,7 +375,7 @@ async function saveCredentials() {
       ElMessage.warning("密码登录模式需要填写密码，或改用缓存登录");
       return;
     }
-    await client.postRaw("/api/v1/steamcmd/credentials", {
+    const r = await client.postRaw("/api/v1/steamcmd/credentials", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -272,12 +384,20 @@ async function saveCredentials() {
         loginMode: loginMode.value,
       }),
     });
+    const parsed = await r.json().catch(() => null) as { success?: boolean; error?: string; data?: { message?: string } } | null;
+    if (!r.ok || parsed?.success === false) {
+      throw new Error(parsed?.data?.message ?? parsed?.error ?? `保存失败 (HTTP ${r.status})`);
+    }
+    if (steamPwd.value) {
+      hasSavedPassword.value = true;
+    }
     ElMessage.success(
       loginMode.value === "cached" ? "凭据已保存（缓存登录）" : "凭据已保存",
     );
     // 密码交给服务端保管后立刻清空输入框：界面/内存里都不再保留明文，
     // 后续保存也不会把回显的密码再写回配置。
     steamPwd.value = "";
+    await loadSteamCmdSettings();
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "保存失败");
   }
@@ -375,6 +495,36 @@ async function stopSteamCmd() {
 
     <ArkTechPanel title="当前服务器">
       <div class="form-row"><label>服务器目录</label><span class="hint">{{ currentServerDir }}</span></div>
+    </ArkTechPanel>
+
+    <ArkTechPanel title="网络优化与代理" code="STM-04">
+      <p class="panel-note">通过 DoH 解析 + TLS 握手测速为应用内 Steam 请求（模组详情、更新检查、SteamCMD 下载）自动选择最快节点，无需管理员权限修改系统 hosts；若存在 SNI 阻断，可配置 HTTP/HTTPS 代理（同时作用于模组详情与 SteamCMD 进程）。</p>
+      <div class="form-row">
+        <label>HTTP/HTTPS 代理</label>
+        <el-input v-model="proxyUrl" size="small" clearable placeholder="选填，例如 http://127.0.0.1:7890" />
+      </div>
+      <div class="btn-row" style="margin-bottom: 10px;">
+        <el-button size="small" type="primary" :loading="optimizingNetwork" :disabled="optimizingNetwork" @click="runNetworkOptimize">一键测速并优选节点</el-button>
+        <el-button size="small" @click="saveSteamCmdSettings">保存网络设置</el-button>
+        <el-button size="small" :disabled="!hasHostOverrides" @click="clearHostOverrides">清除优选节点</el-button>
+        <el-button size="small" :disabled="!hasHostOverrides && !optimizeResult?.hostsSnippet" @click="copyHostsSnippet">复制 hosts 规则</el-button>
+      </div>
+      <el-table :data="networkRows" size="small" border style="width: 100%;">
+        <el-table-column prop="host" label="域名" min-width="190" />
+        <el-table-column prop="label" label="用途" min-width="170" />
+        <el-table-column label="当前优选 IP" min-width="135">
+          <template #default="{ row }">
+            <span>{{ row.activeIp || "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="TLS 延迟" width="105">
+          <template #default="{ row }">
+            <el-tag v-if="row.latencyMs !== null" size="small" type="success">{{ row.latencyMs }} ms</el-tag>
+            <el-tag v-else-if="row.probed" size="small" type="danger">超时/不可达</el-tag>
+            <span v-else class="hint">{{ row.activeIp ? "已应用" : "未测速" }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
     </ArkTechPanel>
 
     <ArkTechPanel title="输出流" code="STM-03">

@@ -192,7 +192,7 @@ function tryFormatAsServerRelativeToken(serverDir: string, fullPath: string): st
 
     const relative = normalizedModPath.slice(serverPrefix.length);
     const segments = relative.split(/[/\\]/).filter(Boolean);
-    if (!segments.length) {
+    if (segments.length !== 1) {
       return "";
     }
 

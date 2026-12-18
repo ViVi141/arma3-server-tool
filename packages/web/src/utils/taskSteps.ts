@@ -65,6 +65,9 @@ export function resolveTaskMessage(
 }
 
 export function taskSucceeded(data: TaskResponseLike | null | undefined): boolean {
+  if (data == null) {
+    return false;
+  }
   const steps = extractTaskSteps(data);
   if (steps.length > 0) {
     const last = steps[steps.length - 1];

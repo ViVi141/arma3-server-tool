@@ -230,7 +230,7 @@ export function validateConfigPackage(input: unknown): ConfigIssue[] {
     c.string(basic, "basic", "hostname", 512);
     c.string(basic, "basic", "password", 256);
     c.string(basic, "basic", "passwordAdmin", 256);
-    c.string(basic, "basic", "passwordCommand", 256);
+    c.string(basic, "basic", "serverCommandPassword", 256);
     c.integer(basic, "basic", "maxPlayers", { min: 0, max: 1000 });
     c.integer(basic, "basic", "port", PORT);
   }

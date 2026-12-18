@@ -119,14 +119,18 @@ export class ProcessManager extends EventEmitter {
       let logStream: fs.WriteStream | null = null;
       if (!isWindows()) {
         logStream = fs.createWriteStream(logFile, { flags: "a" });
-        proc.stdout?.pipe(logStream);
-        proc.stderr?.pipe(logStream);
+        logStream.on("error", () => { /* ignore stream write errors after close/unwritable log */ });
+        proc.stdout?.pipe(logStream, { end: false });
+        proc.stderr?.pipe(logStream, { end: false });
       }
 
       proc.on("exit", (code) => {
         if (this.processes.get(uuid)?.child === proc) this.processes.delete(uuid);
-        logStream?.end();
         this.emit("exit", uuid, code);
+      });
+
+      proc.on("close", () => {
+        logStream?.end();
       });
 
       proc.on("error", (err) => {
@@ -227,7 +231,7 @@ export class ProcessManager extends EventEmitter {
       if (await isProcessRunningAsync(entry.pid)) {
         return { isRunning: true, pid: entry.pid };
       }
-      this.processes.delete(uuid);
+      if (this.processes.get(uuid) === entry) this.processes.delete(uuid);
     }
 
     const persistedPid = config?.tasks?.processById ?? 0;

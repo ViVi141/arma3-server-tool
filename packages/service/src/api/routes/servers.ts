@@ -7,6 +7,8 @@ import { checkExecutablePolicy } from "../../config/executable-policy.js";
 import { runFullDiagnostics } from "../../diagnostics/service.js";
 import { scanModsForConfig } from "../../mods/mod-config-sync.js";
 import { collectModPaths, isModDirectory } from "../../mods/paths.js";
+import { invalidateModScanCache } from "../../mods/scan-cache.js";
+import { MaintenanceLockError } from "../../maintenance/locks.js";
 import { defaultServerExecutable } from "../../platform/index.js";
 import { runPreflightChecks } from "../../preflight/checker.js";
 import { verifyProcessIdentity, isValidPid } from "../../process/identity.js";
@@ -133,16 +135,15 @@ export function registerServersRoutes(app: FastifyInstance): void {
       }
       const query = req.query as { writeCfg?: string };
       if (parseQueryBool(query.writeCfg)) {
-        // 先写 cfg 再保存配置：写入失败时不落库，避免「接口报错但配置已被覆盖」。
-        maybeAutoSnapshot(app, uuid, "write");
+        maybeAutoSnapshot(app, uuid, "save");
+        app.configStore.save(uuid, sanitized);
+        invalidateModScanCache(uuid);
         const writeResult = writeAll(uuid, sanitized);
         if (!writeResult.success) {
           reply.status(400);
           return envelope(false, { message: writeResult.message }, "WRITE_CFG_FAILED", uuid);
         }
-        maybeAutoSnapshot(app, uuid, "save");
-        app.configStore.save(uuid, sanitized);
-      noteSensitiveConfigChange(app, req, uuid, before, sanitized);
+        noteSensitiveConfigChange(app, req, uuid, before, sanitized);
         syncCronJobsForServer(app, uuid, sanitized);
         return envelope(
           true,
@@ -154,11 +155,16 @@ export function registerServersRoutes(app: FastifyInstance): void {
 
       maybeAutoSnapshot(app, uuid, "save");
       app.configStore.save(uuid, sanitized);
+      invalidateModScanCache(uuid);
       noteSensitiveConfigChange(app, req, uuid, before, sanitized);
       syncCronJobsForServer(app, uuid, sanitized);
       return envelope(true, { message: "配置已保存" }, null, uuid);
     } catch (err) {
       req.log.error({ err, uuid }, "保存配置失败");
+      if (err instanceof MaintenanceLockError) {
+        reply.status(409);
+        return envelope(false, { message: err.message }, "MAINTENANCE_LOCKED", uuid);
+      }
       reply.status(400);
       return envelope(false, null, "SAVE_FAILED", uuid);
     }
@@ -218,15 +224,14 @@ export function registerServersRoutes(app: FastifyInstance): void {
     }
     const query = req.query as { writeCfg?: string };
     if (parseQueryBool(query.writeCfg)) {
-      // 先写 cfg 再保存配置（同 PUT）：写失败时不覆盖已保存的配置。
-      maybeAutoSnapshot(app, uuid, "write");
+      maybeAutoSnapshot(app, uuid, "save");
+      app.configStore.save(uuid, sanitized);
+      invalidateModScanCache(uuid);
       const writeResult = writeAll(uuid, sanitized);
       if (!writeResult.success) {
         reply.status(400);
         return envelope(false, { message: writeResult.message }, "WRITE_CFG_FAILED", uuid);
       }
-      maybeAutoSnapshot(app, uuid, "save");
-      app.configStore.save(uuid, sanitized);
       noteSensitiveConfigChange(app, req, uuid, before, sanitized);
       if (patch.scheduler !== undefined) {
         syncCronJobsForServer(app, uuid, sanitized);
@@ -241,7 +246,8 @@ export function registerServersRoutes(app: FastifyInstance): void {
 
     maybeAutoSnapshot(app, uuid, "save");
     app.configStore.save(uuid, sanitized);
-      noteSensitiveConfigChange(app, req, uuid, before, sanitized);
+    invalidateModScanCache(uuid);
+    noteSensitiveConfigChange(app, req, uuid, before, sanitized);
     if (patch.scheduler !== undefined) {
       syncCronJobsForServer(app, uuid, sanitized);
     }
@@ -338,6 +344,7 @@ export function registerServersRoutes(app: FastifyInstance): void {
     clearCronJobsForServer(app, uuid);
     app.processManager.forget(uuid);
     dropRconSession(uuid);
+    invalidateModScanCache(uuid);
     const ok = app.configStore.delete(uuid);
     if (!ok) {
       reply.status(404);

@@ -69,8 +69,8 @@ async function addBan() {
     showAdd.value = false;
     addForm.value = { guid: "", reason: "手动封禁" };
     await loadBans();
-    const msg = resolveTaskMessage(res.data as never, "封禁已添加");
-    if (taskSucceeded(res.data as never)) {
+    const msg = res.success ? resolveTaskMessage(res.data as never, "封禁已添加") : (res.error ?? "添加失败");
+    if (res.success && taskSucceeded(res.data as never)) {
       ElMessage.success(msg);
     } else {
       ElMessage.warning(msg);
@@ -102,7 +102,10 @@ async function saveLocal() {
       name: row.name,
       ip: row.ip,
     }));
-    await client.saveBans(props.serverUuid, payload);
+    const res = await client.saveBans(props.serverUuid, payload);
+    if (!res.success) {
+      throw new Error(res.error ?? "保存失败");
+    }
     ElMessage.success("已保存到 bans.txt");
     await loadBans();
   } catch (e: unknown) {

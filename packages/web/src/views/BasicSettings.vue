@@ -87,8 +87,8 @@ async function act(action: string) {
       return;
     }
     const res = await client.submitTask({ serverUuid: props.serverUuid, commands: [{ action: action as never }] });
-    const msg = resolveTaskMessage(res.data as never, "操作完成");
-    if (taskSucceeded(res.data as never)) {
+    const msg = res.success ? resolveTaskMessage(res.data as never, "操作完成") : (res.error ?? "操作失败");
+    if (res.success && taskSucceeded(res.data as never)) {
       ElMessage.success(msg);
     } else {
       ElMessage.warning(msg);

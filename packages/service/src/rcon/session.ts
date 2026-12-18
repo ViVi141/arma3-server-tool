@@ -13,8 +13,6 @@ interface RconSessionEntry {
   /** host:port:password the client was created with. */
   key: string;
   client: RconClient;
-  /** Serializes commands so one UDP session is never used concurrently. */
-  queue: Promise<unknown>;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -24,6 +22,8 @@ export interface RconOnlineSnapshot {
 }
 
 const sessions = new Map<string, RconSessionEntry>();
+/** Serializes commands per server independently of RconSessionEntry lifetime. */
+const serverQueues = new Map<string, Promise<unknown>>();
 const failureCooldowns = new Map<string, number>();
 /** Latest known player list per server, independent of session lifetime. */
 const playerSnapshots = new Map<string, { players: RconPlayer[]; at: number }>();
@@ -72,7 +72,6 @@ function acquire(uuid: string, options: RconClientOptions): RconSessionEntry {
   const entry: RconSessionEntry = {
     key,
     client: new RconClient({ ...options, timeout: options.timeout ?? 5000 }),
-    queue: Promise.resolve(),
     idleTimer: null,
   };
   sessions.set(uuid, entry);
@@ -114,7 +113,7 @@ export async function withRconClient<T>(
   options: RconClientOptions,
   fn: (client: RconClient) => Promise<T>
 ): Promise<T> {
-  const head = acquire(uuid, options);
+  const prev = serverQueues.get(uuid) ?? Promise.resolve();
   const run = async (): Promise<T> => {
     // Re-acquire inside the queued task: an earlier task may have replaced the
     // session after a failure while this call was waiting in line.
@@ -149,11 +148,16 @@ export async function withRconClient<T>(
     }
   };
 
-  const task = head.queue.then(run, run);
-  head.queue = task.then(
+  const task = prev.then(run, run);
+  const tail = task.then(
     () => undefined,
     () => undefined
-  );
+  ).finally(() => {
+    if (serverQueues.get(uuid) === tail) {
+      serverQueues.delete(uuid);
+    }
+  });
+  serverQueues.set(uuid, tail);
   return task;
 }
 

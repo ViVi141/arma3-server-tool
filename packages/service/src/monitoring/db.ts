@@ -40,6 +40,7 @@ export class MonitoringDb {
   private async init(): Promise<void> {
     try {
       const SQL = await initSqlJs();
+      if (this.closed) return;
       if (fs.existsSync(this.dbPath)) {
         const buffer = fs.readFileSync(this.dbPath);
         this.db = new SQL.Database(buffer);
@@ -52,10 +53,17 @@ export class MonitoringDb {
     } catch (error) {
       console.error("Monitoring database init failed:", error);
       if (this.db) {
-        return;
+        try {
+          this.db.close();
+        } catch {
+          /* ignore */
+        }
+        this.db = null as never;
       }
+      if (this.closed) return;
       try {
         const SQL = await initSqlJs();
+        if (this.closed) return;
         this.db = new SQL.Database();
         this.ensureSchema();
       } catch (fallbackError) {
@@ -331,13 +339,16 @@ export class MonitoringDb {
   }
 
   close(): void {
-    if (!this.db || this.closed) {
+    if (this.closed) {
       return;
     }
+    this.closed = true;
     this.cancelFlushTimer();
+    if (!this.db) {
+      return;
+    }
     // 关闭前强制落盘，避免 2s 合并窗口内的数据丢失。
     this.flush();
-    this.closed = true;
     this.db.close();
   }
 

@@ -1,6 +1,11 @@
 import { ensureDefaultWorkshopScanPath } from "../../mods/paths.js";
 import { applySteamCmdSettings } from "../../settings/apply-steamcmd-settings.js";
-import { toSteamCmdSettingsView } from "../../settings/steamcmd-settings.js";
+import {
+  normalizeHostOverrides,
+  normalizeProxyUrl,
+  toSteamCmdSettingsView,
+} from "../../settings/steamcmd-settings.js";
+import { optimizeSteamHosts } from "../../steamcmd/network-optimizer.js";
 import { fetchWorkshopModDetails } from "../../steamcmd/workshop-api.js";
 import { resolveConfiguredPath } from "../../util/user-path.js";
 import type { FastifyInstance } from "fastify";
@@ -16,7 +21,7 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
 
   app.post("/workshop/mod-details", async (req, reply) => {
     const body = req.body as { modIds?: number[]; localMods?: { modId: number; path?: string; updatedAt?: string }[] } | null;
-    const modIds = body?.modIds ?? [];
+    const modIds = Array.isArray(body?.modIds) ? body.modIds : [];
     if (!modIds.length) {
       reply.status(400);
       return envelope(false, null, "INVALID_BODY", "");
@@ -32,6 +37,8 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
       loginMode?: string;
       workshopRoot?: string;
       serverInstallPath?: string;
+      proxyUrl?: string;
+      hostOverrides?: Record<string, string>;
     } | null;
     if (!body) {
       reply.status(400);
@@ -40,6 +47,20 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
     if (app.steamCmd.isBusy) {
       reply.status(409);
       return envelope(false, { message: "SteamCMD 队列尚未结束，不能更改目录或登录设置" }, "STEAMCMD_BUSY", "");
+    }
+    let normalizedProxyUrl: string | undefined;
+    let normalizedHostOverrides: Record<string, string> | undefined;
+    try {
+      if (body.proxyUrl !== undefined) {
+        normalizedProxyUrl = normalizeProxyUrl(body.proxyUrl);
+      }
+      if (body.hostOverrides !== undefined) {
+        normalizedHostOverrides = normalizeHostOverrides(body.hostOverrides);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "网络配置无效";
+      reply.status(400);
+      return envelope(false, { message: msg }, "INVALID_NETWORK_CONFIG", msg);
     }
     const merged = app.steamCmdSettingsStore.merge({
       username: body.username,
@@ -51,6 +72,8 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
       serverInstallPath: body.serverInstallPath !== undefined
         ? (body.serverInstallPath.trim() ? resolveConfiguredPath(body.serverInstallPath) : "")
         : undefined,
+      proxyUrl: normalizedProxyUrl,
+      hostOverrides: normalizedHostOverrides,
     });
     applySteamCmdSettings(
       app.steamCmd,
@@ -204,6 +227,47 @@ export function registerSteamCmdRoutes(app: FastifyInstance): void {
         msg,
       );
     }
+  });
+
+  app.post("/steamcmd/network/optimize", async (req) => {
+    const body = req.body as { apply?: boolean } | null;
+    const result = await optimizeSteamHosts();
+    if (body?.apply === true) {
+      if (app.steamCmd.isBusy) {
+        return envelope(
+          true,
+          {
+            ...result,
+            applied: false,
+            message: "SteamCMD 正在运行，测速已完成但暂未写入设置",
+          },
+          null,
+          "",
+        );
+      }
+      const merged = app.steamCmdSettingsStore.merge({
+        hostOverrides: result.recommendedOverrides,
+      });
+      applySteamCmdSettings(
+        app.steamCmd,
+        merged,
+        app.modScanPathStore.list().map((entry) => entry.modulePath),
+      );
+      const hitCount = Object.keys(result.recommendedOverrides).length;
+      return envelope(
+        true,
+        {
+          ...result,
+          applied: true,
+          message: hitCount > 0
+            ? `已优选 ${hitCount}/${result.domains.length} 个 Steam 节点并应用`
+            : "未能探测到可用直连节点，请检查网络或配置代理",
+        },
+        null,
+        "",
+      );
+    }
+    return envelope(true, { ...result, applied: false }, null, "");
   });
 
   app.post("/steamcmd/stop", async () => {

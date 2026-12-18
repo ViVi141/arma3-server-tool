@@ -196,7 +196,11 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<boolean> {
     if (dir) {
       settingsBody.serverInstallPath = dir;
     }
-    await client.saveSteamCmdSettings(settingsBody);
+    const settingsRes = await client.saveSteamCmdSettings(settingsBody);
+    if (!settingsRes.success) {
+      ElMessage.warning(settingsRes.error ?? "SteamCMD 设置保存失败");
+      return true;
+    }
   }
 
   if (
@@ -247,6 +251,10 @@ async function runPostSetupTasks(uuid: string, dir: string): Promise<boolean> {
     async: true,
     commands,
   });
+  if (!taskRes.success) {
+    ElMessage.warning(taskRes.error ?? "提交后台任务失败，请到 SteamCMD 页查看");
+    return shouldInstallDedicated;
+  }
   const taskId = taskRes.data && "taskId" in taskRes.data ? taskRes.data.taskId : undefined;
   if (!taskId) {
     ElMessage.warning("后台任务已提交，请到 SteamCMD 页查看进度");

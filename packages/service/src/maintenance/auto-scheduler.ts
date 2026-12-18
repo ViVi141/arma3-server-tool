@@ -26,6 +26,21 @@ export class MaintenanceAutoScheduler {
       return batch.recovery?.version === 1 && !TERMINAL.has(batch.state) && batch.recovery.request.keys.some((key) => keys.has(key));
     });
   }
+  private priorGeneration(uuid: string, mods: MaintenanceDiscovery[]): number {
+    const targetKeys = mods.map((mod) => mod.key).sort();
+    let count = 0;
+    for (const checkpoint of this.app.operations.checkpoints()) {
+      const batch = checkpoint as MaintenanceBatch;
+      if (batch.recovery?.version !== 1) continue;
+      if (batch.state !== "waiting_policy" && batch.state !== "cancelled") continue;
+      if (batch.recovery.request.serverUuid !== uuid) continue;
+      const batchKeys = [...batch.recovery.request.keys].sort();
+      if (batchKeys.length === targetKeys.length && batchKeys.every((k, i) => k === targetKeys[i])) {
+        count += 1;
+      }
+    }
+    return count;
+  }
   /** 只提交；批次自身会重新采样策略、在线人数与会话，判据不足时停在 waiting_policy 而不停服。 */
   async runOnce(): Promise<void> {
     if (this.closed) return;
@@ -41,9 +56,13 @@ export class MaintenanceAutoScheduler {
       const candidates = discoveries.filter((mod) => mod.status === "outdated" && mod.remoteVersion && mod.localVersion && mod.pendingSince && mod.configuredUuids.includes(uuid));
       const mods = candidates.filter((mod) => !this.executor.automaticBlocked([mod.key]));
       if (!mods.length || this.active(mods)) continue;
-      const requestId = this.requestId(uuid, mods, 0);
-      try { this.executor.submit(uuid, mods.map((mod) => mod.key), requestId); }
-      catch (error) {
+      const requestId = this.requestId(uuid, mods, this.priorGeneration(uuid, mods));
+      try {
+        const submitted = this.executor.submit(uuid, mods.map((mod) => mod.key), requestId);
+        void submitted?.work?.catch((error) => {
+          this.app.log.error({ serverUuid: uuid, error: (error as Error).message }, "自动维护执行失败，保持原运行状态");
+        });
+      } catch (error) {
         if (/维护请求 ID/.test((error as Error).message)) continue;
         this.app.log.error({ serverUuid: uuid, error: (error as Error).message }, "自动维护提交被拒绝，保持原运行状态");
       }

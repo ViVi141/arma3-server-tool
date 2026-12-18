@@ -11,7 +11,11 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
   });
 
   app.put("/settings/ui", async (req, reply) => {
-    const body = req.body as Partial<UiSettings>;
+    const body = req.body as Partial<UiSettings> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      reply.status(400);
+      return envelope(false, null, "INVALID_BODY", "");
+    }
     const current = app.uiSettingsStore.load();
     const merged: UiSettings = {
       showAdvancedSettings: body.showAdvancedSettings ?? current.showAdvancedSettings,
@@ -30,7 +34,7 @@ export function registerSettingsRoutes(app: FastifyInstance): void {
 
   app.put("/settings/mod-scan-paths", async (req, reply) => {
     const body = req.body as { paths?: ModScanPathEntry[] } | null;
-    if (!body?.paths || !Array.isArray(body.paths)) {
+    if (!body?.paths || !Array.isArray(body.paths) || body.paths.some((entry) => !entry || typeof entry.modulePath !== "string")) {
       reply.status(400);
       return envelope(false, null, "INVALID_PATHS", "");
     }

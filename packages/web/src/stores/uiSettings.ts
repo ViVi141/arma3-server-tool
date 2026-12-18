@@ -16,13 +16,17 @@ export const useUiSettingsStore = defineStore("uiSettings", {
   }),
   actions: {
     async loadFromApi(client: A3stClient): Promise<void> {
-      const res = await client.getUiSettings();
-      if (res.success) {
-        this.showAdvancedSettings = res.data.showAdvancedSettings ?? DEFAULTS.showAdvancedSettings;
-        this.allowExternalConfigRefresh = res.data.allowExternalConfigRefresh;
-        this.hasShownTrayMinimizeHint = res.data.hasShownTrayMinimizeHint;
-        this.autoSnapshotMode = res.data.autoSnapshotMode;
-        this.autoSnapshotAsync = res.data.autoSnapshotAsync;
+      try {
+        const res = await client.getUiSettings();
+        if (res.success && res.data) {
+          this.showAdvancedSettings = res.data.showAdvancedSettings ?? DEFAULTS.showAdvancedSettings;
+          this.allowExternalConfigRefresh = res.data.allowExternalConfigRefresh;
+          this.hasShownTrayMinimizeHint = res.data.hasShownTrayMinimizeHint;
+          this.autoSnapshotMode = res.data.autoSnapshotMode;
+          this.autoSnapshotAsync = res.data.autoSnapshotAsync;
+        }
+      } catch {
+        // Fallback to DEFAULTS so console initialization never aborts on transient API failures.
       }
       this.loaded = true;
     },

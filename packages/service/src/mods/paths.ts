@@ -14,7 +14,16 @@ const WORKSHOP_CONTENT_REL = path.join("steamapps", "workshop", "content", WORKS
 const WORKSHOP_CONTENT_SUFFIX = `${path.sep}workshop${path.sep}content${path.sep}${WORKSHOP_APP_ID}`.toLowerCase();
 
 export function isModDirectory(dirPath: string): boolean {
-  return fs.existsSync(path.join(dirPath, "addons"));
+  for (const name of ["addons", "Addons"]) {
+    try {
+      if (fs.statSync(path.join(dirPath, name)).isDirectory()) {
+        return true;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return false;
 }
 
 export function isWorkshopContentRoot(root: string): boolean {
@@ -216,14 +225,26 @@ export function expandScanTargets(scanRoots: string[], scanPathEntries: ModScanP
       continue;
     }
 
+    // 真实目录优先于符号链接/junction，避免别名目录在去重时抢占原物理目录。
+    entries.sort((a, b) => Number(a.isSymbolicLink()) - Number(b.isSymbolicLink()));
+
     for (const entry of entries) {
+      const fullPath = path.join(effectiveRoot, entry.name);
       if (!entry.isDirectory()) {
-        continue;
+        if (!entry.isSymbolicLink()) {
+          continue;
+        }
+        try {
+          if (!fs.statSync(fullPath).isDirectory()) {
+            continue;
+          }
+        } catch {
+          continue;
+        }
       }
       if (prefix && !entry.name.includes(prefix)) {
         continue;
       }
-      const fullPath = path.join(effectiveRoot, entry.name);
       if (!isModDirectory(fullPath)) {
         continue;
       }

@@ -153,12 +153,15 @@ export class RconClient extends EventEmitter {
       this.loginWaiter = handler;
     });
 
-    this.connectPromise = attempt.finally(() => {
-      this.connectPromise = null;
+    const wrapped = attempt.finally(() => {
+      if (this.connectPromise === wrapped) {
+        this.connectPromise = null;
+      }
       this.loginWaiter = null;
       this.connectAbort = null;
     });
-    return this.connectPromise;
+    this.connectPromise = wrapped;
+    return wrapped;
   }
 
   private clearConnectTimers(): void {
@@ -235,7 +238,7 @@ export class RconClient extends EventEmitter {
 
   private onMessage(buf: Buffer): void {
     const pkt = decodePacket(new Uint8Array(buf));
-    if (!pkt) {
+    if (!pkt || !pkt.checksumValid) {
       return;
     }
 
@@ -369,6 +372,7 @@ export class RconClient extends EventEmitter {
     const wasActive = this.state !== "disconnected" || this.socket !== null;
     const abortConnect = this.connectAbort;
     this.connectAbort = null;
+    this.connectPromise = null;
     this.clearConnectTimers();
     this.state = "disconnected";
     if (this.keepAliveTimer) {

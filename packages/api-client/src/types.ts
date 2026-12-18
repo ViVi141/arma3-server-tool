@@ -353,6 +353,32 @@ export interface SteamCmdSettingsData {
   serverInstallPath: string;
   steamCmdDir: string;
   workshopModCount: number;
+  proxyUrl?: string;
+  hostOverrides?: Record<string, string>;
+  message?: string;
+}
+
+export interface SteamIpProbeResult {
+  ip: string;
+  ok: boolean;
+  latencyMs: number | null;
+  error?: string;
+}
+
+export interface SteamDomainProbeResult {
+  host: string;
+  label: string;
+  candidates: SteamIpProbeResult[];
+  bestIp: string | null;
+  bestLatencyMs: number | null;
+}
+
+export interface SteamNetworkOptimizeResult {
+  checkedAt: string;
+  domains: SteamDomainProbeResult[];
+  recommendedOverrides: Record<string, string>;
+  hostsSnippet: string;
+  applied?: boolean;
   message?: string;
 }
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ModMeta } from "../types/mods.js";
@@ -85,7 +86,8 @@ export function buildModScanFingerprint(
   modPaths: string[],
   bikeyMode: BikeyInspectMode,
   skipSize: boolean,
-  serverDir?: string
+  serverDir?: string,
+  modsConfig?: unknown
 ): string {
   const parts: string[] = [`mode=${bikeyMode}`, `skipSize=${skipSize ? 1 : 0}`];
   for (const raw of [...modPaths].sort((a, b) => a.localeCompare(b))) {
@@ -93,6 +95,22 @@ export function buildModScanFingerprint(
   }
   if (serverDir?.trim()) {
     parts.push(`serverKeys@${stampServerKeysDir(path.join(serverDir, "Keys"))}`);
+  }
+  if (modsConfig !== undefined) {
+    const cfg = modsConfig as Record<string, unknown> | null;
+    const summary = cfg && typeof cfg === "object"
+      ? {
+          enabledIds: cfg.enabledIds ?? [],
+          clientModIds: cfg.clientModIds ?? [],
+          serverModIds: cfg.serverModIds ?? [],
+          hcModIds: cfg.hcModIds ?? [],
+          enabledLocalPaths: cfg.enabledLocalPaths ?? [],
+          roleEntries: cfg.roleEntries ?? [],
+          localMods: cfg.localMods ?? [],
+        }
+      : null;
+    const hash = createHash("sha256").update(JSON.stringify(summary)).digest("hex").slice(0, 16);
+    parts.push(`mods=${hash}`);
   }
   return parts.join("|");
 }

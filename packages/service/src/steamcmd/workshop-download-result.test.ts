@@ -51,4 +51,15 @@ OK
       resolveWorkshopDownloadMissingIds([450814997, 1372685250], mixed),
     ).toEqual([]);
   });
+
+  it("does not match across ERROR! or subsequent Downloading item lines", () => {
+    const out = [
+      "Downloading item 111111 ...",
+      "ERROR! Download item 111111 failed (Timeout)",
+      "Downloading item 222222 ...",
+      "Result: Success",
+    ].join("\n");
+    expect(parseWorkshopDownloadSuccessIds(out)).toEqual([222222]);
+    expect(resolveWorkshopDownloadMissingIds([111111, 222222], out)).toEqual([111111]);
+  });
 });

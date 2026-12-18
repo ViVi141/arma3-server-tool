@@ -528,63 +528,71 @@ export function useModsPage(props: { connectionId: string; serverUuid: string })
     if (!client) {
       return;
     }
-    if (scope === "all") {
-      for (const row of modList.value) {
-        row.isClientMod = false;
-        row.isServerMod = false;
-        row.isHcMod = false;
-        row.enabled = false;
+    try {
+      if (scope === "all") {
+        const res = await client.submitTask({
+          serverUuid: props.serverUuid,
+          commands: [{ action: "disable_mods" as const, modIds: [], scope: "all" }],
+        });
+        if (!res.success) {
+          throw new Error(res.error ?? "禁用模组失败");
+        }
+        for (const row of modList.value) {
+          row.isClientMod = false;
+          row.isServerMod = false;
+          row.isHcMod = false;
+          row.enabled = false;
+        }
+        await loadMods();
+        await loadBikeySummary();
+        await consoleActions?.refreshSync();
+        ElMessage.success("已禁用全部模组角色");
+        return;
       }
-      await client.submitTask({
-        serverUuid: props.serverUuid,
-        commands: [{ action: "disable_mods" as const, modIds: [], scope: "all" }],
-      });
-      await loadMods();
-      await loadBikeySummary();
-      await consoleActions?.refreshSync();
-      ElMessage.success("已禁用全部模组角色");
-      return;
-    }
 
-    let ids: number[] = [];
-    if (scope === "server") {
-      ids = modList.value.filter((m) => m.isServerMod).map((m) => m.workshopId);
-    } else if (scope === "client") {
-      ids = modList.value.filter((m) => m.isClientMod).map((m) => m.workshopId);
-    } else {
-      ids = modList.value.filter((m) => m.isHcMod).map((m) => m.workshopId);
-    }
-    if (!ids.length) {
-      return;
-    }
-    for (const row of modList.value) {
-      if (!ids.includes(row.workshopId)) {
-        continue;
-      }
+      let ids: number[] = [];
       if (scope === "server") {
-        row.isServerMod = false;
+        ids = modList.value.filter((m) => m.isServerMod && m.workshopId > 0).map((m) => m.workshopId);
       } else if (scope === "client") {
-        row.isClientMod = false;
+        ids = modList.value.filter((m) => m.isClientMod && m.workshopId > 0).map((m) => m.workshopId);
       } else {
-        row.isHcMod = false;
+        ids = modList.value.filter((m) => m.isHcMod && m.workshopId > 0).map((m) => m.workshopId);
       }
-      row.enabled = row.isClientMod || row.isServerMod || row.isHcMod;
+      if (!ids.length) {
+        return;
+      }
+      const res = await client.submitTask({
+        serverUuid: props.serverUuid,
+        commands: [{ action: "disable_mods" as const, modIds: ids, scope }],
+      });
+      if (!res.success) {
+        throw new Error(res.error ?? "禁用模组失败");
+      }
+      for (const row of modList.value) {
+        if (!ids.includes(row.workshopId)) {
+          continue;
+        }
+        if (scope === "server") {
+          row.isServerMod = false;
+        } else if (scope === "client") {
+          row.isClientMod = false;
+        } else {
+          row.isHcMod = false;
+        }
+        row.enabled = row.isClientMod || row.isServerMod || row.isHcMod;
+      }
+      await loadMods();
+      await consoleActions?.refreshSync();
+      const scopeLabel =
+        scope === "client"
+          ? "客户端"
+          : scope === "server"
+            ? "服务端"
+            : "无头客户端 (HC)";
+      ElMessage.success(`已禁用${scopeLabel}模组角色`);
+    } catch (e: unknown) {
+      ElMessage.error(e instanceof Error ? e.message : "禁用模组失败");
     }
-    await client.submitTask({
-      serverUuid: props.serverUuid,
-      commands: [{ action: "disable_mods" as const, modIds: ids, scope }],
-    });
-    await loadMods();
-    await consoleActions?.refreshSync();
-    const scopeLabel =
-      scope === "client"
-        ? "客户端"
-        : scope === "server"
-          ? "服务端"
-          : scope === "hc"
-            ? "无头客户端 (HC)"
-            : "全部";
-    ElMessage.success(`已禁用${scopeLabel}模组角色`);
   }
 
   async function copyBikeys(options?: { missingOnly?: boolean; silent?: boolean; modPaths?: string[] }) {

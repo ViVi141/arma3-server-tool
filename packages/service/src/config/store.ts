@@ -232,6 +232,12 @@ export class ConfigStore {
       replaceFile(item.tmpPath, item.filePath);
       chmodPrivate(item.filePath);
     }
+    for (const [, key] of Object.entries(SECTION_MAP)) {
+      if (config[key] === undefined) {
+        const stalePath = assertSafeTargetPath(pkgDir, `${sectionFileStem(key)}.json`);
+        fs.rmSync(stalePath, { force: true });
+      }
+    }
     this.writeManifest(pkgDir, uuid, config, resolvedName);
 
     this.cache.set(uuid, structuredClone(config));

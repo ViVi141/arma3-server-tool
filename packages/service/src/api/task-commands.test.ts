@@ -201,5 +201,27 @@ describe("task-commands 命令分发", () => {
       expect(viaDefault.success).toBe(true);
       expect(serverCfgExists(serverDir, uuid)).toBe(true);
     });
+
+    it("disable_mods 指定具体 modIds 且 scope=all 时仅禁用指定模组而非清空全部", async () => {
+      const cfg = app.configStore.load(uuid)!;
+      cfg.mods = {
+        ...cfg.mods,
+        enabledIds: [111, 222],
+        clientModIds: [111, 222],
+        serverModIds: [222],
+      };
+      app.configStore.save(uuid, cfg);
+
+      const res = await executeCommandWithFollowUps(app, uuid, {
+        action: "disable_mods",
+        modIds: [111],
+        scope: "all",
+      });
+      expect(res.success).toBe(true);
+      const updated = app.configStore.load(uuid)!;
+      expect(updated.mods?.enabledIds).toEqual([222]);
+      expect(updated.mods?.clientModIds).toEqual([222]);
+      expect(updated.mods?.serverModIds).toEqual([222]);
+    });
   });
 });

@@ -720,7 +720,6 @@ function registerIpcHandlers(): void {
       return getServiceStatus();
     }
     const settings = loadSettings();
-    serviceExited = false;
     const probe = await waitForServiceReady(settings.port, 30000);
     preferFileUi = probe !== "ui";
     return getServiceStatus();

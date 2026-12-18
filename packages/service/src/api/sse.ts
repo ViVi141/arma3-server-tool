@@ -22,17 +22,25 @@ export class SseManager {
 
   /** Register a SteamCMD SSE client */
   addSteamCmdClient(id: string, reply: FastifyReply, keepAlive?: ReturnType<typeof setInterval>): void {
+    if (reply.raw.destroyed || reply.raw.writableEnded) {
+      if (keepAlive) clearInterval(keepAlive);
+      return;
+    }
     this.steamCmdClients.add(id);
     this.clients.set(id, { id, reply, keepAlive });
 
     reply.raw.on("close", () => {
-      const client = this.clients.get(id);
-      if (client?.keepAlive) {
-        clearInterval(client.keepAlive);
-      }
-      this.steamCmdClients.delete(id);
-      this.clients.delete(id);
+      this.removeClient(id);
     });
+  }
+
+  private removeClient(id: string): void {
+    const client = this.clients.get(id);
+    if (client?.keepAlive) {
+      clearInterval(client.keepAlive);
+    }
+    this.steamCmdClients.delete(id);
+    this.clients.delete(id);
   }
 
   /** Broadcast a SteamCMD output event to all connected SSE clients */
@@ -142,13 +150,20 @@ export class SseManager {
       }
 
       const id = randomUUID();
+      if (reply.raw.destroyed || reply.raw.writableEnded) {
+        return;
+      }
 
       // Keep alive
       const keepAlive = setInterval(() => {
+        if (reply.raw.destroyed || reply.raw.writableEnded) {
+          this.removeClient(id);
+          return;
+        }
         try {
           reply.raw.write(": keepalive\n\n");
         } catch {
-          clearInterval(keepAlive);
+          this.removeClient(id);
         }
       }, 15000);
 

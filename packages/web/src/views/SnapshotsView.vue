@@ -40,7 +40,10 @@ async function createSnapshot() {
     if (!client) {
       return;
     }
-    await client.createSnapshot(props.serverUuid, label.value || "手动快照");
+    const res = await client.createSnapshot(props.serverUuid, label.value || "手动快照");
+    if (!res.success) {
+      throw new Error(res.error ?? "创建失败");
+    }
     label.value = "";
     await loadSnapshots();
     ElMessage.success("快照已创建");
@@ -66,7 +69,10 @@ async function restoreSnapshot(id: string) {
     if (!client) {
       return;
     }
-    await client.restoreSnapshot(props.serverUuid, id);
+    const res = await client.restoreSnapshot(props.serverUuid, id);
+    if (!res.success) {
+      throw new Error(res.error ?? "恢复失败");
+    }
     ElMessage.success("快照已恢复到配置包，请按需点击「应用更改」使其生效");
     await loadSnapshots();
   } catch (e: unknown) {

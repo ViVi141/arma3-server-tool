@@ -263,7 +263,7 @@ export class AsyncTaskManager {
           }
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          if (this.isCancelled(taskId) || /已取消|aborted|cancel/i.test(msg)) {
+          if (this.isCancelled(taskId) || controller.signal.aborted || /SteamCMD 操作已取消/i.test(msg)) {
             this.cancel(taskId);
             this.appendStep(taskId, cmd.action, false, "已取消");
             return;

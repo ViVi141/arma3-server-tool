@@ -32,7 +32,8 @@ function loadModScanList(
     modPaths,
     bikeyMode,
     true,
-    config.server?.serverDir
+    config.server?.serverDir,
+    config.mods
   );
   const cached = getCachedModScan(uuid, fingerprint, bikeyMode);
   if (cached) {

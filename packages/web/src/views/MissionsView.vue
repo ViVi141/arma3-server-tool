@@ -245,8 +245,8 @@ async function switchMission(template: string) {
         { action: "switch_mission", missionTemplate: template },
       ],
     });
-    const msg = resolveTaskMessage(res.data as never, `任务已切换至 ${template}`);
-    if (taskSucceeded(res.data as never)) {
+    const msg = res.success ? resolveTaskMessage(res.data as never, `任务已切换至 ${template}`) : (res.error ?? "操作失败");
+    if (res.success && taskSucceeded(res.data as never)) {
       ElMessage.success(msg);
     } else {
       ElMessage.warning(msg);

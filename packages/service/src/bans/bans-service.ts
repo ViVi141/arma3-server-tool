@@ -51,14 +51,19 @@ export function saveLocalBans(
 ): { success: boolean; message: string } {
   const lines: string[] = [];
   for (const ban of bans) {
-    if (!ban.guid?.trim()) {
+    if (!ban || typeof ban.guid !== "string") {
       continue;
     }
-    let expiry = ban.time ?? "-1";
+    const cleanGuid = ban.guid.replace(/[\r\n]+/g, "").trim();
+    if (!cleanGuid) {
+      continue;
+    }
+    let expiry = (typeof ban.time === "string" ? ban.time : "").replace(/[\r\n]+/g, "").trim() || "-1";
     if (expiry === "永久封禁") {
       expiry = "-1";
     }
-    lines.push(`${ban.guid.trim()} ${expiry} ${ban.reason ?? ""}`.trimEnd());
+    const cleanReason = (typeof ban.reason === "string" ? ban.reason : "").replace(/[\r\n]+/g, " ").trim();
+    lines.push(`${cleanGuid} ${expiry} ${cleanReason}`.trimEnd());
   }
   const payload = lines.length > 0 ? `${lines.join("\r\n")}\r\n` : "";
 

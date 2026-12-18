@@ -500,7 +500,10 @@ async function renameServer() {
     if (!client) {
       return;
     }
-    await client.renameServer(selectedUuid.value, name.trim());
+    const res = await client.renameServer(selectedUuid.value, name.trim());
+    if (!res.success) {
+      throw new Error(res.error ?? "重命名失败");
+    }
     await loadServers();
     ElMessage.success("已重命名");
   } catch (e: unknown) {
@@ -542,7 +545,10 @@ async function deleteServer() {
     if (!client) {
       return;
     }
-    await client.deleteServer(selectedUuid.value);
+    const res = await client.deleteServer(selectedUuid.value);
+    if (!res.success) {
+      throw new Error(res.error ?? "删除失败");
+    }
     localStorage.removeItem(lastServerStorageKey(connectionId()));
     selectedUuid.value = "";
     needsRestart.value = false;
@@ -715,12 +721,12 @@ async function execAction(action: string, options: { skipConfirm?: boolean } = {
       return false;
     }
     const res = await client.submitTask({ serverUuid: selectedUuid.value, commands: [{ action: action as never }] });
-    if (action === "write_cfg") {
+    if (action === "write_cfg" && res.success) {
       await refreshSyncState();
     }
     const fallback = TASK_ACTION_FALLBACK[action] ?? "操作完成";
-    const msg = resolveTaskMessage(res.data as never, fallback);
-    const ok = taskSucceeded(res.data as never);
+    const msg = res.success ? resolveTaskMessage(res.data as never, fallback) : (res.error ?? "操作失败");
+    const ok = res.success && taskSucceeded(res.data as never);
     if (ok) {
       ElMessage.success(msg);
       if (action === "write_cfg") {

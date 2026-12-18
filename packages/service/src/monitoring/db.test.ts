@@ -152,4 +152,18 @@ describe("MonitoringDb", () => {
       fs.rmSync(localDir, { recursive: true, force: true });
     }
   });
+
+  it("recovers with a fresh schema when existing db file is corrupted", async () => {
+    const corruptDir = fs.mkdtempSync(path.join(os.tmpdir(), "a3st-mon-corrupt-"));
+    try {
+      fs.writeFileSync(path.join(corruptDir, "a3st_statistics.db"), Buffer.from("not-a-valid-sqlite-file"));
+      const recoveredDb = new MonitoringDb(corruptDir);
+      await recoveredDb.waitReady();
+      expect(() => recoveredDb.recordStats("uuid-recovered", 3, 55)).not.toThrow();
+      expect(recoveredDb.getSummary("uuid-recovered").totalEntries).toBe(1);
+      recoveredDb.close();
+    } finally {
+      fs.rmSync(corruptDir, { recursive: true, force: true });
+    }
+  });
 });

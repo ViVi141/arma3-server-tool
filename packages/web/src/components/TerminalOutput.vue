@@ -7,7 +7,15 @@ const lines = ref<{ time: string; text: string }[]>([]);
 const connected = ref(false);
 const container = ref<HTMLDivElement | null>(null);
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let disposed = false;
+
+function pushLine(entry: { time: string; text: string }) {
+  lines.value.push(entry);
+  if (lines.value.length > 500) {
+    lines.value.splice(0, lines.value.length - 500);
+  }
+}
 
 async function resolveStreamUrl(): Promise<{ fullUrl: string; withCredentials: boolean }> {
   const base = (props.baseUrl ?? "").trim().replace(/\/+$/, "");
@@ -38,6 +46,7 @@ async function openStream(): Promise<void> {
   if (disposed) {
     return;
   }
+  eventSource?.close();
   eventSource = new EventSource(fullUrl, { withCredentials });
 
   eventSource.onopen = () => {
@@ -48,23 +57,31 @@ async function openStream(): Promise<void> {
     try {
       const data = JSON.parse(event.data);
       if (data.type === "connected") {
-        lines.value.push({ time: "", text: `--- ${data.message} ---` });
+        pushLine({ time: "", text: `--- ${data.message} ---` });
       } else if (data.type === "output") {
-        lines.value.push({ time: data.time?.slice(11, 19) ?? "", text: data.text });
-        if (lines.value.length > 500) {
-          lines.value.splice(0, lines.value.length - 500);
-        }
+        pushLine({ time: data.time?.slice(11, 19) ?? "", text: data.text });
       }
       scrollBottom();
     } catch {
-      lines.value.push({ time: "", text: event.data });
+      pushLine({ time: "", text: event.data });
       scrollBottom();
     }
   };
 
   eventSource.onerror = () => {
     connected.value = false;
-    lines.value.push({ time: "", text: "[连接断开，请检查 Service 是否运行]" });
+    eventSource?.close();
+    eventSource = null;
+    pushLine({ time: "", text: "[连接断开，请检查 Service 是否运行]" });
+    scrollBottom();
+    if (!disposed && reconnectTimer === null) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (!disposed) {
+          void openStream();
+        }
+      }, 3000);
+    }
   };
 }
 
@@ -74,7 +91,12 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true;
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   eventSource?.close();
+  eventSource = null;
 });
 
 function scrollBottom() {

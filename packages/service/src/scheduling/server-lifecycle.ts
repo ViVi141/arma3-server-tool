@@ -311,6 +311,9 @@ export function resolveCronAction(actionText: string): CronActionKind {
   ) {
     return "update_mods";
   }
+  if (text === "restart" || text.includes("restart") || text.includes("重启") || text.includes("重新启动")) {
+    return "restart";
+  }
   if (text === "1" || text.includes("start") || text.includes("启动")) {
     return "start";
   }

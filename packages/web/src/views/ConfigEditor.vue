@@ -113,7 +113,13 @@ async function loadConfig() {
     const res = await client.getConfig(props.serverUuid);
     if (res.success) {
       applyingConfig = true;
-      rawConfig.value = res.data as Record<string, unknown>;
+      const loaded = (res.data ?? {}) as Record<string, unknown>;
+      for (const sec of ["server", "startup", "basic", "battleye", "mods", "scheduler"]) {
+        if (!loaded[sec] || typeof loaded[sec] !== "object" || Array.isArray(loaded[sec])) {
+          loaded[sec] = {};
+        }
+      }
+      rawConfig.value = loaded;
       applyingConfig = false;
       markClean();
     }

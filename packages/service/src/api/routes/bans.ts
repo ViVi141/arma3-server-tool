@@ -24,7 +24,10 @@ export function registerBansRoutes(app: FastifyInstance): void {
       return envelope(false, { message: "未设置服务器目录" }, "NO_SERVER_DIR", uuid);
     }
     const body = req.body as LocalBanEntry[] | null;
-    if (!Array.isArray(body)) {
+    if (
+      !Array.isArray(body)
+      || body.some((entry) => !entry || typeof entry !== "object" || (entry.guid !== undefined && typeof entry.guid !== "string"))
+    ) {
       reply.status(400);
       return envelope(false, null, "INVALID_BAN", uuid);
     }

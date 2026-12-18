@@ -102,7 +102,10 @@ async function collectNow() {
     if (!client) {
       return;
     }
-    await client.postRaw("/api/v1/monitoring/collect", { method: "POST" });
+    const r = await client.postRaw("/api/v1/monitoring/collect", { method: "POST" });
+    if (!r.ok) {
+      throw new Error(`HTTP ${r.status}`);
+    }
     ElMessage.success("采集任务已触发");
     await loadData();
   } catch {

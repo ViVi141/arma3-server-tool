@@ -218,6 +218,7 @@ async function executeCommandBody(
         clientModIds: [...clientModIds],
       };
       app.configStore.save(uuid, config);
+      invalidateModScanCache(uuid);
       return ok(`已启用 ${enableIds.length} 个模组`);
     }
     case "disable_mods": {
@@ -229,7 +230,7 @@ async function executeCommandBody(
         scope = scopeRaw;
       }
 
-      if (scope === "all") {
+      if (scope === "all" && disableIds.length === 0) {
         const localMods = (config.mods?.localMods ?? []).map((entry) => ({
           ...entry,
           isServerMod: false,
@@ -257,6 +258,7 @@ async function executeCommandBody(
       }
 
       app.configStore.save(uuid, config);
+      invalidateModScanCache(uuid);
       return ok(`已禁用 ${disableIds.length} 个模组 (${scope})`);
     }
     case "scan_mods": {
@@ -309,6 +311,7 @@ async function executeCommandBody(
           enabledIds: nextEnabled,
         };
         app.configStore.save(uuid, config);
+        invalidateModScanCache(uuid);
 
         if (cmd.writeCfgAfter) {
           const writeResult = writeAll(uuid, config);

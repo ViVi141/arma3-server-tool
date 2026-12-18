@@ -50,4 +50,18 @@ describe("mod-command-line", () => {
     const next = stripModParameters('-port=2302 -mod=@old -serverMod=@x');
     expect(next).toBe("-port=2302");
   });
+
+  it("does not collapse nested mods under serverDir to @<topFolder>", () => {
+    const serverDir = path.join(tmpDir, "server");
+    const nestedModDir = path.join(serverDir, "mods", "@CBA_A3");
+    fs.mkdirSync(path.join(nestedModDir, "addons"), { recursive: true });
+
+    const list = buildModList(
+      serverDir,
+      [{ modPath: nestedModDir, modDirName: "@CBA_A3" }],
+      false
+    );
+    expect(list).not.toBe("@mods");
+    expect(list).toContain("@CBA_A3");
+  });
 });

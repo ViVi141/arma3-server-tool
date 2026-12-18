@@ -203,4 +203,97 @@ describe("SteamCmdManager capture", () => {
     const p3 = manager.createSessionLogPath();
     expect(new Set([p1, p2, p3]).size).toBe(3);
   });
+
+  it("loginWithGuardCode does not deadlock on ensureInstalled, succeeds, and redacts secrets", async () => {
+    const exePath = resolveSteamCmdPath(tmpDir);
+    const bootstrapPath = path.join(tmpDir, steamCmdBootstrapRelativePath());
+    fs.mkdirSync(path.dirname(bootstrapPath), { recursive: true });
+    fs.writeFileSync(exePath, "fake-exe");
+    fs.writeFileSync(bootstrapPath, "bootstrapped");
+
+    const manager = new SteamCmdManager(tmpDir);
+    const emitted: string[] = [];
+    manager.on("output", (chunk: string) => emitted.push(chunk));
+
+    let capturedArgs = "";
+    mockSpawnConsoleCapture.mockImplementation(
+      async (
+        _exe: string,
+        args: string,
+        _cwd: string,
+        onData: (chunk: string) => void
+      ) => {
+        capturedArgs = args;
+        onData(`[调试] ProcessStartInfo.Arguments: ${args}\n`);
+        onData("Logging in user 'builder' to Steam Public...OK\n");
+        onData("Waiting for user info...OK\n");
+        return {
+          pid: 9999,
+          kill: vi.fn(),
+          waitForExit: async () => 0,
+        };
+      }
+    );
+
+    const result = await manager.loginWithGuardCode({
+      username: "builder",
+      password: "SuperSecret!99",
+      guardCode: "RXGVH",
+    });
+
+    expect(result.authenticated).toBe(true);
+    expect(result.authState).toBe("authenticated");
+    expect(manager.isBusy).toBe(false);
+    expect(capturedArgs).toBe('+login "builder" "SuperSecret!99" "RXGVH" +quit');
+
+    const joinedEvents = emitted.join("");
+    expect(joinedEvents).not.toContain("SuperSecret!99");
+    expect(joinedEvents).not.toContain("RXGVH");
+
+    const aggregated = manager.getAggregatedLog(50);
+    expect(aggregated).not.toContain("SuperSecret!99");
+    expect(aggregated).not.toContain("RXGVH");
+
+    const sessionDir = path.join(tmpDir, "logs", "steamcmd");
+    const logFiles = fs.readdirSync(sessionDir).filter((f) => f.endsWith(".log"));
+    expect(logFiles.length).toBeGreaterThanOrEqual(1);
+    const diskLog = fs.readFileSync(path.join(sessionDir, logFiles[0]), "utf-8");
+    expect(diskLog).not.toContain("SuperSecret!99");
+    expect(diskLog).not.toContain("RXGVH");
+  });
+
+  it("loginWithGuardCode rejects on invalid/expired guard code and releases lock", async () => {
+    const exePath = resolveSteamCmdPath(tmpDir);
+    const bootstrapPath = path.join(tmpDir, steamCmdBootstrapRelativePath());
+    fs.mkdirSync(path.dirname(bootstrapPath), { recursive: true });
+    fs.writeFileSync(exePath, "fake-exe");
+    fs.writeFileSync(bootstrapPath, "bootstrapped");
+
+    const manager = new SteamCmdManager(tmpDir);
+    mockSpawnConsoleCapture.mockImplementation(
+      async (
+        _exe: string,
+        _args: string,
+        _cwd: string,
+        onData: (chunk: string) => void
+      ) => {
+        onData("FAILED (Two-factor code mismatch)\n");
+        return {
+          pid: 9999,
+          kill: vi.fn(),
+          waitForExit: async () => 5,
+        };
+      }
+    );
+
+    await expect(
+      manager.loginWithGuardCode({
+        username: "builder",
+        password: "SuperSecret!99",
+        guardCode: "RXGVH",
+      })
+    ).rejects.toThrow(/Steam Guard 令牌无效或已过期/);
+    expect(manager.authState).toBe("auth_failed");
+    expect(manager.isBusy).toBe(false);
+  });
 });

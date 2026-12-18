@@ -1,5 +1,5 @@
 import { maybeAutoSnapshot } from "../../config/auto-snapshot.js";
-import { maintenanceLocks } from "../../maintenance/locks.js";
+import { MaintenanceLockError, maintenanceLocks } from "../../maintenance/locks.js";
 import { writeAll } from "../../config/game-config-writer.js";
 import { buildModImportPreview, normalizeModImportMode, shouldDownloadForMode } from "../../mods/import-modes.js";
 import { scanModsForConfig } from "../../mods/mod-config-sync.js";
@@ -67,7 +67,7 @@ export function registerFilesRoutes(app: FastifyInstance): void {
       reply.status(404);
       return envelope(false, null, "NOT_FOUND", uuid);
     }
-    const ids = body?.modIds ?? [];
+    const ids = Array.isArray(body?.modIds) ? body.modIds : [];
     if (!ids.length) {
       reply.status(400);
       return envelope(false, null, "NO_MOD_IDS", uuid);
@@ -119,6 +119,10 @@ export function registerFilesRoutes(app: FastifyInstance): void {
       fs.mkdirSync(mpmDir, { recursive: true });
       fullPath = assertSafeTargetPath(mpmDir, safeName);
     } catch (err) {
+      if (err instanceof MaintenanceLockError) {
+        reply.status(409);
+        return envelope(false, { message: err.message }, "MAINTENANCE_LOCKED", uuid);
+      }
       reply.status(400);
       return envelope(false, null, err instanceof Error ? err.message : "INVALID_FILE", uuid);
     }
@@ -150,7 +154,15 @@ export function registerFilesRoutes(app: FastifyInstance): void {
       );
     });
     // 上传流读取期间可能开始维护，必须在实际写入前重新检查。
-    maintenanceLocks.assertAvailable({ instances: [uuid], paths: [{ path: path.resolve(fullPath), mode: "write" }] });
+    try {
+      maintenanceLocks.assertAvailable({ instances: [uuid], paths: [{ path: path.resolve(fullPath), mode: "write" }] });
+    } catch (err) {
+      if (err instanceof MaintenanceLockError) {
+        reply.status(409);
+        return envelope(false, { message: err.message }, "MAINTENANCE_LOCKED", uuid);
+      }
+      throw err;
+    }
     const overwrite = fs.existsSync(fullPath);
     fs.writeFileSync(fullPath, Buffer.concat(chunks));
 
@@ -178,7 +190,7 @@ export function registerFilesRoutes(app: FastifyInstance): void {
     }
 
     return envelope(true, {
-      template: path.basename(safeName, ".pbo"),
+      template: path.basename(safeName, path.extname(safeName)),
       fullPath,
       fileName: safeName,
       sizeBytes: total,

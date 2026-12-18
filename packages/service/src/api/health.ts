@@ -13,13 +13,16 @@ const SERVICE_INSTANCE_ID = randomUUID();
 export async function healthRoutes(app: FastifyInstance) {
   app.get("/health", async (_req, _reply) => {
     const platform = getServicePlatformInfo();
-    const opts = (app as { serviceOptions?: { port: number; host: string; apiToken?: string } }).serviceOptions
+    const opts = (app as { serviceOptions?: { port: number; host: string; apiToken?: string; adminPasswordHash?: string } }).serviceOptions
       ?? { port: 19580, host: "127.0.0.1" };
     const addr = app.server.address();
     const boundPort =
       addr && typeof addr !== "string" ? addr.port : opts.port;
     const bindHost = opts.host;
-    const authConfigured = Boolean(opts.apiToken?.trim());
+    const authConfigured = Boolean(
+      opts.apiToken?.trim()
+      || (opts.adminPasswordHash ?? process.env.A3ST_ADMIN_PASSWORD_HASH)?.trim(),
+    );
     const remoteAccessEnabled = !isLoopbackHost(bindHost);
 
     return {

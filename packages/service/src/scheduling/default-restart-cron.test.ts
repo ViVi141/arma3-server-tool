@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { createService } from "../app.js";
 import { DEFAULT_SCHEDULER_CONFIG } from "./cron.js";
 import { syncCronJobsForServer } from "./cron-sync.js";
+import { resolveCronAction } from "./server-lifecycle.js";
 
 describe("Default restart cron & scheduler auto-sync", () => {
   let tmpDir = "";
@@ -128,5 +129,14 @@ describe("Default restart cron & scheduler auto-sync", () => {
     const internalJob = app.scheduler.list().find((j) => j.name === `${uuid}-restart`);
     expect(internalJob).toBeDefined();
     expect(internalJob?.nextRun).toBeTruthy();
+  });
+
+  it("resolveCronAction resolves restart and 重新启动 to restart rather than start", () => {
+    expect(resolveCronAction("restart")).toBe("restart");
+    expect(resolveCronAction("重启")).toBe("restart");
+    expect(resolveCronAction("重新启动")).toBe("restart");
+    expect(resolveCronAction("start")).toBe("start");
+    expect(resolveCronAction("启动")).toBe("start");
+    expect(resolveCronAction("stop")).toBe("stop");
   });
 });

@@ -16,6 +16,21 @@ export interface ConsoleCaptureHandle {
 export interface ConsoleCaptureOptions {
   password?: string;
   guardCode?: string;
+  proxyUrl?: string;
+}
+
+function buildSpawnEnv(proxyUrl?: string): NodeJS.ProcessEnv | undefined {
+  const trimmed = proxyUrl?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  return {
+    ...process.env,
+    HTTP_PROXY: trimmed,
+    HTTPS_PROXY: trimmed,
+    http_proxy: trimmed,
+    https_proxy: trimmed,
+  };
 }
 
 const STREAM_DRAIN_MS = 500;
@@ -43,7 +58,7 @@ export async function spawnConsoleCapture(
       options,
     );
   }
-  return spawnPipeCapture(exePath, argumentsString, cwd, onData);
+  return spawnPipeCapture(exePath, argumentsString, cwd, onData, options);
 }
 
 function spawnWindowsCaptured(
@@ -61,6 +76,7 @@ function spawnWindowsCaptured(
   const debugMsg = `[调试] ProcessStartInfo.Arguments: ${safeArgs}\n`;
   onData(debugMsg);
 
+  const env = buildSpawnEnv(options?.proxyUrl);
   const child = spawn(exePath, [argumentsString], {
     cwd,
     stdio: "ignore",
@@ -68,6 +84,7 @@ function spawnWindowsCaptured(
     detached: false,
     shell: false,
     windowsVerbatimArguments: true,
+    ...(env ? { env } : {}),
   });
 
   let settled = false;
@@ -137,12 +154,15 @@ function spawnPipeCapture(
   argumentsString: string,
   cwd: string,
   onData: (chunk: string) => void,
+  options?: ConsoleCaptureOptions,
 ): Promise<ConsoleCaptureHandle> {
   return new Promise((resolve, reject) => {
     const args = splitCommandLine(argumentsString);
+    const env = buildSpawnEnv(options?.proxyUrl);
     const child = spawn(exePath, args, {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
+      ...(env ? { env } : {}),
     });
     const readers: ReturnType<typeof createInterface>[] = [];
 
@@ -186,9 +206,6 @@ function spawnPipeCapture(
       onData(`[错误] SteamCMD 启动/运行失败: ${err.message}\n`);
       closeReadersAndResolveExit(1);
     });
-    child.on("exit", (code) => {
-      closeReadersAndResolveExit(code);
-    });
     child.on("close", (code) => {
       closeReadersAndResolveExit(code);
     });
@@ -226,23 +243,28 @@ function fileSizeOrZero(filePath: string): number {
 }
 
 function readNewBytes(filePath: string, offset: number): { text: string; newOffset: number } {
-  if (!fs.existsSync(filePath)) {
-    return { text: "", newOffset: 0 };
-  }
-  const stat = fs.statSync(filePath);
-  const effectiveOffset = stat.size < offset ? 0 : offset;
-  if (stat.size <= effectiveOffset) {
-    return { text: "", newOffset: effectiveOffset };
-  }
-  const length = stat.size - effectiveOffset;
-  const buffer = Buffer.alloc(length);
-  const fd = fs.openSync(filePath, "r");
   try {
-    fs.readSync(fd, buffer, 0, length, effectiveOffset);
-  } finally {
-    fs.closeSync(fd);
+    if (!fs.existsSync(filePath)) {
+      return { text: "", newOffset: 0 };
+    }
+    const stat = fs.statSync(filePath);
+    const effectiveOffset = stat.size < offset ? 0 : offset;
+    if (stat.size <= effectiveOffset) {
+      return { text: "", newOffset: effectiveOffset };
+    }
+    const length = stat.size - effectiveOffset;
+    const buffer = Buffer.alloc(length);
+    const fd = fs.openSync(filePath, "r");
+    let bytesRead = 0;
+    try {
+      bytesRead = fs.readSync(fd, buffer, 0, length, effectiveOffset);
+    } finally {
+      fs.closeSync(fd);
+    }
+    return { text: buffer.subarray(0, bytesRead).toString("utf8"), newOffset: effectiveOffset + bytesRead };
+  } catch {
+    return { text: "", newOffset: offset };
   }
-  return { text: buffer.toString("utf8"), newOffset: stat.size };
 }
 
 function drainMs(ms: number): Promise<void> {

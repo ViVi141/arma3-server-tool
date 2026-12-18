@@ -16,7 +16,14 @@ export function registerTasksRoutes(app: FastifyInstance): void {
       restartAfter?: boolean;
     };
 
-    if (!task.serverUuid || !task.commands?.length) {
+    if (
+      !task
+      || typeof task !== "object"
+      || typeof task.serverUuid !== "string"
+      || !task.serverUuid
+      || !Array.isArray(task.commands)
+      || !task.commands.length
+    ) {
       reply.status(400);
       return envelope(false, null, "INVALID_TASK", "");
     }

@@ -21,6 +21,7 @@ import type {
   LogData,
   SteamCmdStatusData,
   SteamCmdSettingsData,
+  SteamNetworkOptimizeResult,
   DashboardData,
   RconPlayersData,
   BikeySummaryData,
@@ -105,12 +106,32 @@ export class A3stClient {
     return h;
   }
 
+  private async parseJsonSafe<T>(r: Response): Promise<T> {
+    const text = await r.text();
+    if (!text.trim()) {
+      return {
+        success: false,
+        data: null,
+        error: `HTTP ${r.status}`,
+      } as T;
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return {
+        success: false,
+        data: null,
+        error: `HTTP ${r.status}`,
+      } as T;
+    }
+  }
+
   private async get<T>(path: string): Promise<ApiResponse<T>> {
     const r = await this.f(`${this.baseUrl}${path}`, {
       headers: this.headers(),
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    return this.parseJsonSafe<ApiResponse<T>>(r);
   }
 
   private async post<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
@@ -120,7 +141,7 @@ export class A3stClient {
       body: body != null ? JSON.stringify(body) : undefined,
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    return this.parseJsonSafe<ApiResponse<T>>(r);
   }
 
   private async put<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
@@ -130,7 +151,7 @@ export class A3stClient {
       body: body != null ? JSON.stringify(body) : undefined,
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    return this.parseJsonSafe<ApiResponse<T>>(r);
   }
 
   private async deleteReq<T>(path: string): Promise<ApiResponse<T>> {
@@ -139,7 +160,7 @@ export class A3stClient {
       headers: this.headers(undefined, true),
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    return this.parseJsonSafe<ApiResponse<T>>(r);
   }
 
   async postRaw(path: string, init: RequestInit): Promise<Response> {
@@ -291,7 +312,14 @@ export class A3stClient {
       headers: this.headers(),
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    const parsed = await this.parseJsonSafe<ServerSummary[] | ApiResponse<unknown>>(r);
+    if (!r.ok) {
+      const msg = !Array.isArray(parsed) && parsed?.error ? parsed.error : `HTTP ${r.status}`;
+      const err = new Error(msg) as Error & { status?: number };
+      err.status = r.status;
+      throw err;
+    }
+    return Array.isArray(parsed) ? parsed : [];
   }
 
   async serverStatus(uuid: string): Promise<ServerStatus> {
@@ -299,7 +327,13 @@ export class A3stClient {
       headers: this.headers(),
       credentials: this.credentialsMode(),
     });
-    return r.json();
+    const parsed = await this.parseJsonSafe<ServerStatus & { error?: string }>(r);
+    if (!r.ok) {
+      const err = new Error(parsed?.error ?? `HTTP ${r.status}`) as Error & { status?: number };
+      err.status = r.status;
+      throw err;
+    }
+    return parsed;
   }
 
   async serverHealth(uuid: string): Promise<ApiResponse<ServerHealthData>> {
@@ -500,6 +534,9 @@ export class A3stClient {
     const started = Date.now();
     while (Date.now() - started < timeoutMs) {
       const res = await this.getTask(taskId);
+      if (!res.success || !res.data) {
+        throw new Error(res.error ?? "任务查询失败");
+      }
       const status = res.data.status;
       if (status === "Succeeded" || status === "Failed" || status === "Cancelled") {
         return res.data;
@@ -592,8 +629,16 @@ export class A3stClient {
     loginMode?: "cached" | "password";
     workshopRoot?: string;
     serverInstallPath?: string;
+    proxyUrl?: string;
+    hostOverrides?: Record<string, string>;
   }): Promise<ApiResponse<SteamCmdSettingsData>> {
     return this.put("/api/v1/settings/steamcmd", body);
+  }
+
+  async optimizeSteamNetwork(body?: {
+    apply?: boolean;
+  }): Promise<ApiResponse<SteamNetworkOptimizeResult>> {
+    return this.post("/api/v1/steamcmd/network/optimize", body ?? {});
   }
 
   async stopSteamCmd(): Promise<ApiResponse<{ message?: string; cancelledTaskIds?: string[] }>> {

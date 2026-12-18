@@ -333,13 +333,15 @@ function readTail(fd: number, size: number, maxLines: number): {
   }
   // Read the final collected region once, decoded as a whole (BOM-safe).
   const regionLen = size - pos;
-  const buf = Buffer.alloc(regionLen);
+  let buf = Buffer.alloc(regionLen);
   fs.readSync(fd, buf, 0, regionLen, pos);
-  let lines = splitLines(decodeLogBytes(buf));
-  if (pos > 0 && lines.length > 0) {
-    // First line is likely truncated mid-line; drop it.
-    lines = lines.slice(1);
+  if (pos > 0) {
+    // Drop truncated leading bytes before UTF-8/GBK detection so a mid-character
+    // slice never forces valid UTF-8 to fall back to GBK mojibake.
+    const nlIdx = buf.indexOf(0x0a);
+    buf = nlIdx >= 0 ? buf.subarray(nlIdx + 1) : Buffer.alloc(0);
   }
+  let lines = buf.length > 0 ? splitLines(decodeLogBytes(buf)) : [];
   if (lines.length > maxLines) {
     lines = lines.slice(lines.length - maxLines);
   }

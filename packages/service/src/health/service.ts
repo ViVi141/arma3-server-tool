@@ -53,10 +53,12 @@ export class ServerHealthService extends EventEmitter {
 
   /** 在 spawn 前建立 RPT 基线，避免把上一次启动的日志作为本次证据。 */
   prepareStart(uuid: string, config: ServerConfigPackage): void {
+    this.inFlight.delete(uuid);
     this.newSession(uuid, config, null, true);
   }
 
   bindProcess(uuid: string, pid: number): void {
+    this.inFlight.delete(uuid);
     const session = this.sessions.get(uuid);
     if (session) session.pid = pid;
   }
@@ -126,12 +128,16 @@ export class ServerHealthService extends EventEmitter {
       publicReachability: "unverified", playerJoin: "unverified",
     };
     try {
+      const sessionBefore = this.sessions.get(uuid);
       const process = await this.app.processManager.getState(uuid, config);
       result.processAlive = process.isRunning;
       result.pid = process.pid ?? null;
       if (!process.isRunning || !process.pid) {
         const preparing = this.sessions.get(uuid);
-        if (preparing?.managed && preparing.pid === null && this.now() - preparing.startedAt < result.thresholds.startupTimeoutSeconds * 1000) {
+        if (preparing !== sessionBefore) {
+          result.state = "unverified";
+          result.reasons.push("采样期间进程会话发生变化，等待新证据");
+        } else if (preparing?.managed && preparing.pid === null && this.now() - preparing.startedAt < result.thresholds.startupTimeoutSeconds * 1000) {
           result.state = "starting";
           result.reasons.push("正在创建本次启动进程，尚未确认任务运行");
         } else {
