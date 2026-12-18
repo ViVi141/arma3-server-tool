@@ -9,7 +9,7 @@
 1. 按 [v2-quickstart.md](v2-quickstart.md)（Windows / 开发）或 [linux-server.md](linux-server.md)（Linux 开服机）启动 Service 与 Web。
 2. 桌面版单机将自动进入控制台（网页/多主机连接页选择 **本机** → **连接**）。
 3. **首服向导** 或 **基本** 页设置服务器目录（路径勿含中文）；若向导中需要 Steam Guard 动态验证码，可直接在向导或 **SteamCMD** 页使用一次性令牌验证并切换「优先缓存」模式。
-4. **SteamCMD** 页安装 `arma3server`（如未在向导中自动提交）。
+4. **SteamCMD** 页安装 `arma3server`（如未在向导中自动提交；若网络受限，可在同页「网络优化与代理」面板使用应用内 DoH/TLS 一键优选节点或配置 HTTP/HTTPS 代理，无需管理员权限）。
 5. 各设置页修改后点页内 **保存**，再点顶栏 **应用更改**（写入游戏配置）。
 6. **开服检查** → **启动**。
 

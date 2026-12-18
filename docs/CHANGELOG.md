@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [2.0.0-beta.5] - 2026-12-18
+
+- SteamCMD 令牌登录：修复 `SteamCmdManager.loginWithGuardCode` 重复获取互斥锁导致使用 Steam Guard 验证码登录卡死的问题，并补充回归测试。
+- Steam 网络优化与代理：新增应用内 DoH 解析 + TLS 握手测速节点优选（`POST /api/v1/steamcmd/network/optimize`），无需管理员权限即可为模组信息获取与 SteamCMD 下载自动选择最优节点；支持在 SteamCMD 页配置 HTTP/HTTPS 代理（同时作用于 Web API 请求与 `steamcmd` 子进程）并支持一键复制 hosts 规则。
+- 全项目稳定性与缺陷修复：修复定时重启 `resolveCronAction` 将 `restart`/`重新启动` 误判为 `start`、Linux 日志双流管道无 `{ end: false }` / `error` 监听导致崩溃、自动维护 `waiting_policy` 代次未递增卡死、健康检查会话竞态误回滚、监控库损坏恢复失效、`disable_mods` 传具体 `modIds` 误清空全部模组、模组扫描缓存脏读与嵌套路径折叠、日志尾读 UTF-8 截断乱码、RCon 串行队列与 CRC 校验、前端 `taskSucceeded(null)` 误报成功、`ConfigEditor` 游离对象编辑丢失、`SteamCmdView` 凭据保存与路径竞态、`TerminalOutput` 一次性 SSE 票据断连死循环、以及桌面端 `service:restart` 状态覆盖等问题。
+
 ## [2.0.0-beta.4] - 2026-12-14
 
 - 难度设置：补齐第三人称视角三态选项（禁用 / 允许 / 仅载具），`tacticalPing` 改为 Arma 3 官方四态（禁用 / 仅 3D 视野 / 仅地图 / 3D 与地图同时显示）；命令面板新增第三人称直达条目。
